@@ -83,6 +83,18 @@ void main() {
         EnginePhase.sendSemanticsUpdate, const Duration(minutes: 2));
     expect(find.textContaining('منبع‌های دارای این کالا'), findsOneWidget);
     expect(find.text('bulk-0'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('source-all-items-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ردیف‌های منبع (۶۰٬۰۰۰)'), findsOneWidget);
+    expect(find.text('نمایش همهٔ آیتم‌های این کالا از همهٔ منابع'),
+        findsOneWidget);
+    expect(find.text('مالیات: خاموش'), findsOneWidget);
+    await tester.tap(find.text('مالیات: خاموش'));
+    await tester.pumpAndSettle();
+    expect(find.text('مالیات بر ارزش افزوده'), findsOneWidget);
+    await tester.tap(find.text('لغو'));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   }, timeout: const Timeout(Duration(minutes: 3)));
 }

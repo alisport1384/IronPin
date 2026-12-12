@@ -13,6 +13,11 @@ class SourceCatalog {
         q.loading,
         q.loadingCity,
         q.sellerCity,
+        q.terms,
+        q.sizeLabel,
+        q.thicknessLabel,
+        q.dimensionsLabel,
+        q.gradeLabel,
         ...q.details.entries.map((e) => '${e.key} ${e.value}'),
       ].join(' '));
 
@@ -41,6 +46,17 @@ class SourceCatalog {
   static bool matchesProduct(Quote q, String productId) {
     final pattern = _patterns[productId];
     if (pattern == null) return false;
+    final title = ProductText.normalizeLower(q.title);
+    final titleProducts = _patterns.entries
+        .where((entry) => entry.value.hasMatch(title))
+        .map((entry) => entry.key)
+        .toSet();
+    // A specific product in the offer title is stronger evidence than a broad
+    // workbook category or seller detail. Do not pull a rebar price into plates
+    // merely because a generic feed/category says «ورق», for example.
+    if (titleProducts.isNotEmpty && !titleProducts.contains(productId)) {
+      return false;
+    }
     final text = _text(q);
     if (!pattern.hasMatch(text)) return false;
     return switch (productId) {

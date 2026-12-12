@@ -27,7 +27,14 @@ Future<Map<String, List<Quote>>?> indexSources(
     List<Quote> snapshot, String product, bool Function() cancelled) async {
   final groups = <String, List<Quote>>{};
   final done = await visitSourceItems(snapshot, (q) {
-    if (SourceCatalog.matchesProduct(q, product)) {
+    // The Sources tab is a price browser, not a catalog of unverifiable leads.
+    // Require a real positive amount (or a valid text-extracted amount) before
+    // product classification can add a row to the visible index.
+    final hasPrice =
+        (q.amount != null && q.amount!.isFinite && q.amount! > 0) ||
+            (q.taxPairBaseTextAmount != null && q.taxPairBaseTextAmount! > 0) ||
+            q.hasUsableTextAmount;
+    if (hasPrice && SourceCatalog.matchesProduct(q, product)) {
       (groups[q.endpoint] ??= []).add(q);
     }
   }, cancelled);

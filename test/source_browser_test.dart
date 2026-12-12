@@ -1,0 +1,53 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ironpin/domain/market.dart';
+import 'package:ironpin/domain/source_browser.dart';
+
+Quote _quote(String id,
+        {String title = 'ورق سیاه ST37',
+        double? amount = 120000,
+        String endpoint = 'shop',
+        String raw = ''}) =>
+    Quote(
+      id: id,
+      endpoint: endpoint,
+      seller: 'فروشنده تست',
+      title: title,
+      category: 'ورق',
+      unit: 'کیلوگرم',
+      fetchedAt: DateTime.utc(2026, 12, 12),
+      sourceUrl: '',
+      amount: amount,
+      details: raw.isEmpty ? const {} : {'مبلغ استخراج‌شده': raw},
+    );
+
+void main() {
+  test('source recognition includes priced matching rows only', () async {
+    final input = [
+      _quote('priced'),
+      _quote('other', endpoint: 'second', amount: 45000),
+      _quote('unpriced', amount: null),
+      _quote('zero', amount: 0),
+      _quote('text-price', amount: null, raw: '۱۲۰٬۰۰۰ تومان'),
+      _quote('wrong-product', title: 'میلگرد آجدار', amount: 60000),
+    ];
+    final groups = await indexSources(input, 'plate', () => false);
+    expect(groups, isNotNull);
+    expect(groups!.keys.toList(), ['shop', 'second']);
+    expect(groups.values.expand((rows) => rows).map((q) => q.id),
+        ['priced', 'text-price', 'other']);
+    expect(groups.values.expand((rows) => rows).any((q) => q.amount == 0),
+        isFalse);
+  });
+
+  test('all-source view keeps sources grouped in first-seen source order',
+      () async {
+    final input = [
+      _quote('a1', endpoint: 'a'),
+      _quote('b1', endpoint: 'b'),
+      _quote('a2', endpoint: 'a'),
+    ];
+    final groups = await indexSources(input, 'plate', () => false);
+    expect(groups!.values.expand((rows) => rows).map((q) => q.id),
+        ['a1', 'a2', 'b1']);
+  });
+}

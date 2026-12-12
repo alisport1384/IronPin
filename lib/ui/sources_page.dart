@@ -5,11 +5,14 @@ import 'package:flutter/material.dart';
 import '../data/controller.dart';
 import '../data/sources.dart';
 import '../domain/market.dart';
+import '../domain/money.dart';
+import '../domain/tax_policy.dart';
 import '../domain/source_browser.dart';
 import '../domain/source_catalog.dart';
 import '../domain/workbook_products.dart';
 import 'common.dart';
 import 'source_picker.dart';
+import 'tax_chip.dart';
 
 class SourcesPage extends StatefulWidget {
   final MarketController c;
@@ -29,6 +32,8 @@ class _SourcesPageState extends State<SourcesPage> {
   Timer? _delay;
   int _run = 0;
   bool _filtering = false;
+  bool _showAllSources = false;
+  List<Quote> _allRows = const [];
 
   // A refresh publishes a *new* list, even if its length has not changed.
   // Do not read a single quote on entry or re-index on progress notifications.
@@ -74,17 +79,36 @@ class _SourcesPageState extends State<SourcesPage> {
     }
   }
 
+  List<Quote>? get _baseRows => _showAllSources
+      ? _allRows
+      : _endpointId == null
+          ? null
+          : _groups?[_endpointId];
+
   void _resetEndpoint(String? id) {
     _endpointId = id;
     _fields.clear();
     _search.clear();
-    _rows = _groups?[id] ?? const [];
+    _rows = _showAllSources && id == null ? _allRows : _groups?[id] ?? const [];
+  }
+
+  void _toggleAllSources(bool value) {
+    setState(() {
+      _cancel();
+      _showAllSources = value;
+      _endpointId = null;
+      _fields.clear();
+      _search.clear();
+      _rows = value ? _allRows : const [];
+    });
   }
 
   void _selectProduct(String id) {
     if (_productId == id) return;
     setState(() {
       _productId = id;
+      _showAllSources = false;
+      _allRows = const [];
       _resetEndpoint(null);
       _reload();
     });
@@ -94,6 +118,7 @@ class _SourcesPageState extends State<SourcesPage> {
     _cancel();
     _groups = null;
     _names = const {};
+    _allRows = const [];
     _rows = const [];
     _snapshot = widget.c.quotes;
     _size = _snapshot!.length;
@@ -118,10 +143,15 @@ class _SourcesPageState extends State<SourcesPage> {
       if (groups.containsKey(item.id)) names[item.id] ??= item.name;
     }, () => _cancelled(run));
     if (_cancelled(run)) return;
+    final allRows = [for (final rows in groups.values) ...rows];
     setState(() {
       _groups = groups;
       _names = names;
-      if (!groups.containsKey(_endpointId)) {
+      _allRows = allRows;
+      if (_showAllSources) {
+        _endpointId = null;
+        _rows = _allRows;
+      } else if (!groups.containsKey(_endpointId)) {
         _resetEndpoint(null);
       } else {
         _applyFilters();
@@ -130,16 +160,17 @@ class _SourcesPageState extends State<SourcesPage> {
   }
 
   void _selectEndpoint(String id) {
-    if (_endpointId == id) return;
+    if (_endpointId == id && !_showAllSources) return;
     setState(() {
       _cancel();
+      _showAllSources = false;
       _resetEndpoint(id);
     });
   }
 
   void _applyFilters({bool typing = false}) {
     _cancel();
-    final source = _groups![_endpointId]!;
+    final source = _baseRows!;
     final query = _search.text.trim();
     if (query.isEmpty && _fields.isEmpty) {
       _rows = source;
@@ -173,14 +204,12 @@ class _SourcesPageState extends State<SourcesPage> {
   }
 
   Future<void> _pickField(SourceField field) async {
-    final source = _groups![_endpointId]!;
+    final source = _baseRows!;
     final value = await pickSourceValue(context,
         title: field.label,
         values: source.map(field.read),
         selected: _fields[field]);
-    if (!mounted ||
-        !identical(source, _groups?[_endpointId]) ||
-        value == null) {
+    if (!mounted || !identical(source, _baseRows) || value == null) {
       return;
     }
     setState(() {
@@ -234,7 +263,9 @@ class _SourcesPageState extends State<SourcesPage> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 4),
+                TaxChip(c: widget.c),
+                const SizedBox(height: 8),
                 if (widget.c.quotes.isEmpty ||
                     (groups != null && groups.isEmpty))
                   _notice(
@@ -250,7 +281,18 @@ class _SourcesPageState extends State<SourcesPage> {
                       'منبع‌های دارای این کالا (${fmt(groups.length)})'),
                   const SizedBox(height: 7),
                   _sourceChoices(groups),
-                  if (_endpointId == null) ...[
+                  SwitchListTile(
+                    key: const ValueKey('source-all-items-toggle'),
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: const Text(
+                        'نمایش همهٔ آیتم‌های این کالا از همهٔ منابع'),
+                    subtitle:
+                        const Text('خاموش: نمایش آیتم‌های منبع انتخاب‌شده'),
+                    value: _showAllSources,
+                    onChanged: _toggleAllSources,
+                  ),
+                  if (_endpointId == null && !_showAllSources) ...[
                     const SizedBox(height: 8),
                     _notice(
                         'یک منبع را انتخاب کنید تا مشخصات همان کالا نمایش داده شود.'),
@@ -347,15 +389,24 @@ class _SourcesPageState extends State<SourcesPage> {
 
   Widget _quoteCard(Quote q) {
     final facts = _facts(q);
-    final amount = q.amount;
-    final amountText = amount == null
+    final rawAmount = q.details['مبلغ استخراج‌شده'] ?? '';
+    final announced = q.amount;
+    final amount = announced != null && announced.isFinite && announced > 0
+        ? announced
+        : q.taxPairBaseTextAmount ??
+            (q.hasUsableTextAmount ? number(rawAmount) : null);
+    final tomanAmount = toman(amount, q.currency);
+    final shownAmount =
+        tomanAmount == null ? amount : TaxPolicy.apply(tomanAmount);
+    final currencyLabel = tomanAmount == null ? q.currency : 'تومان';
+    final amountText = shownAmount == null
         ? (q.status.toLowerCase().contains('contact') ||
                 q.status.contains('تماس')
             ? 'تماس برای قیمت'
             : q.status.contains('ناموجود')
                 ? 'ناموجود'
                 : 'قیمت در منبع ثبت نشده')
-        : '${fmt(amount, decimals: amount % 1 == 0 ? 0 : 2)} ${q.currency.isNotEmpty ? q.currency : 'ارز نامشخص'}'
+        : '${fmt(shownAmount, decimals: shownAmount % 1 == 0 ? 0 : 2)} ${currencyLabel.isNotEmpty ? currencyLabel : 'ارز نامشخص'}'
             '${q.unit.isNotEmpty ? ' / ${unitLabel(q.unit)}' : ''}';
     final dateLabelText = q.sourceDateRaw.trim().isEmpty
         ? 'تاریخ منبع اعلام نشده • دریافت روی دستگاه: ${dateLabel(q.fetchedAt)}'
