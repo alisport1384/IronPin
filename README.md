@@ -44,7 +44,7 @@ flutter build apk --release --target-platform android-arm64   # ۶۴ بیتی (a
 
 مسیر خروجی‌ها در `build/app/outputs/flutter-apk/` قرار می‌گیرد (`app-release.apk` جداگانه برای هر معماری؛ متغیرهای امضای انتشار `IRONPIN_KEYSTORE` و کلیدهای وابسته در `docs/BUILD.fa.md` شرح داده شده‌اند).
 
-**فایل‌های نصبی:** هر دو معماری (`armeabi-v7a` و `arm64-v8a`) با push تگ `v*` در GitHub Actions از یک درخت و با یک کلید ثابت ساخته و در بخش [Releases](https://github.com/alisport1384/IronPin2/releases) منتشر می‌شوند. اجرای سبز یعنی تحلیل ایستا، مجموعهٔ کامل آزمون‌های آفلاین و بررسی محتوای هر دو فایل (معماری، مدل‌های OCR، امضا) گذشته است.
+**ساخت در [GitHub Actions](https://github.com/alisport1384/IronPin/actions/workflows/android.yml):** برای `armeabi-v7a` (۳۲ بیت) و `arm64-v8a` (۶۴ بیت) دو Job مستقل اجرا می‌شود. پس از موفقیت هر دو، تحلیل ایستا و آزمون‌ها، دو APK با امضای مشترک و `SHA256SUMS.txt` در خروجی `IronPin-<نسخه>-release-APKs` قرار می‌گیرند. فایل‌های `for-signing-*` میانی‌اند. بدون کلید اصلی، در هر اجرا از یک کلید آزمایشی تازه استفاده می‌شود. انتشار در [Releases](https://github.com/alisport1384/IronPin/releases) به تگ `v*` و کلید اصلی نیاز دارد.
 
 ## ساختار پروژه و مستندات
 

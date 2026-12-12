@@ -86,10 +86,9 @@ OCR فارسی/انگلیسی، و `apksigner verify`) و با تگ `v0.9.9` د�
 | `IRONPIN_KEY_ALIAS` | `ironpin-release` |
 | `IRONPIN_KEY_PASSWORD` | رمز کلید |
 
-کلید در `$RUNNER_TEMP/ironpin-release.jks` باز می‌شود و از راه متغیرهای محیطی
-(`IRONPIN_KEYSTORE` و سه تای دیگر) به `android/app/build.gradle` می‌رسد — همان قراردادی
-که `tool/sign_env.sh` در ساخت دستی می‌گذارد. اگر secret نباشد، Gradle به کلید آزمایشی
-برمی‌گردد و اجرا هشدار می‌دهد (برای forkها).
+در ساخت دستی، `tool/sign_env.sh` مشخصات کلید را به Gradle می‌دهد. در Actions فقط مرحلهٔ
+نهایی به کلید دسترسی دارد و هر دو فایل را با `apksigner` امضا می‌کند. کلید در پوشهٔ موقت
+همان اجرا باز و پس از امضا پاک می‌شود؛ در خروجی‌های ساخت قرار نمی‌گیرد.
 
 با push تگ `v*` همان اجرا هر دو فایل را در ریلیز منتشر می‌کند:
 
@@ -217,14 +216,22 @@ bash tool/build_low_memory.sh android-arm
 
 ### ساخت خودکار در GitHub Actions
 
-`.github/workflows/android.yml` با هر push این کارها را می‌کند: `flutter analyze`، همهٔ
-آزمون‌ها، ساخت دو APK (یکی برای هر معماری)، بررسی محتوای هر APK، و گذاشتن هر دو فایل به‌همراه
-`SHA256SUMS.txt` در artifact با نام `IronPin-<نسخه>-release-APKs`.
+در `.github/workflows/android.yml` تحلیل ایستا و آزمون‌ها در کنار دو Job ساخت مستقل اجرا
+می‌شوند. هر معماری runner، فهرست مراحل و وضعیت خودش را دارد (`fail-fast: false`):
 
-از ۰.۹.۶ سه کار دیگر هم در همان اجرا انجام می‌شود: امضا با کلید ثابتِ secret (بخش ۳)،
-بررسی `versionName` و `native-code` و پذیرش امضا با `apksigner verify`، و — فقط روی push
-تگ `v*` — انتشار همان دو فایل در ریلیز. یعنی فایل ریلیز و فایل artifact از یک اجرا و یک
-درخت می‌آیند و کلیدشان یکی است.
+| Job | `--target-platform` | تنها ABI مجاز در APK |
+| --- | --- | --- |
+| ARMv7 32-bit | `android-arm` | `armeabi-v7a` |
+| ARM64 64-bit | `android-arm64` | `arm64-v8a` |
+
+هر Job معماری، نسخه، کتابخانه‌ها، مدل‌های فارسی و انگلیسی OCR و امضای APK خودش را بررسی
+می‌کند. `for-signing-*` فقط فایل‌های میانی هستند. پس از موفقیت هر دو Job و آزمون‌ها،
+`Sign and verify both APKs` هر دو فایل را با یک کلید امضا می‌کند، برابری اثر انگشت دو
+گواهی را می‌سنجد و APKهای نهایی را به‌همراه `SHA256SUMS.txt` در خروجی
+`IronPin-<نسخه>-release-APKs` می‌گذارد.
+
+بدون secretهای امضا، برای هر اجرای عادی یک کلید آزمایشی مشترک ساخته می‌شود. این امضا
+برای ارتقا روی نسخه‌های رسمی مناسب نیست. انتشار تگ `v*` فقط با هر چهار secret بخش ۳ مجاز است.
 
 تا پیش از commit `8ad112d` این ساخت همیشه شکست می‌خورد. علت: workflow هر دو معماری را با
 `--split-per-abi` در یک دستور می‌ساخت، ولی `android/app/build.gradle` خودش `ndk.abiFilters`
@@ -232,8 +239,7 @@ bash tool/build_low_memory.sh android-arm
 (`ndk abiFilters cannot be present when splits abi filters are set`). حالا workflow همان دو
 دستور جدای بخش ۳ را اجرا می‌کند. **`--split-per-abi` را با این پروژه به کار نبرید.**
 
-تا ۰.۹.۵ APKهای Actions با کلید آزمایشیِ همان اجرا امضا می‌شدند و این کلید در هر اجرا
-عوض می‌شد. از ۰.۹.۶ کلید از secret می‌آید و در همهٔ اجراها یکی است.
+از ۰.۹.۶، برای نصب به‌صورت ارتقا روی نسخه‌های رسمی باید همان کلید انتشار را در secretهای مخزن تنظیم کرد.
 
 ### تحویل ۰.۹.۱ — ۲۰ آبان ۱۴۰۵ (بازساخت پس از رفع اشکال نوسازی)
 

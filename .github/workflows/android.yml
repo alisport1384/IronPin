@@ -1,14 +1,5 @@
 name: Android checks and release APKs
 
-# One pipeline, three duties:
-#   1. every push / pull request  -> static analysis, all offline tests, both APKs
-#   2. every push / tag           -> the two APKs and SHA256SUMS.txt as artifacts
-#   3. a `v*` tag                 -> the same two files as a published release
-#
-# The release files are built here and nowhere else, so both architectures come
-# from one tree, one Flutter version and one signing key. The key lives in the
-# `IRONPIN_*` secrets; without them Gradle silently falls back to the debug key
-# (android/app/build.gradle) and a warning is printed instead of a failure.
 on:
   push:
     branches: [main]
@@ -17,30 +8,129 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  FLUTTER_VERSION: '3.24.5'
 
 jobs:
-  android:
+  checks:
+    name: Flutter analysis and tests
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test --concurrency=1
 
+  build:
+    name: ${{ matrix.arch }} (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: ARMv7 32-bit
+            abi: armeabi-v7a
+            target: android-arm
+          - arch: ARM64 64-bit
+            abi: arm64-v8a
+            target: android-arm64
+    env:
+      ABI: ${{ matrix.abi }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
           cache: gradle
-
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.5'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-
       - run: flutter pub get
-      - run: flutter analyze
-      - run: flutter test --concurrency=1
+
+      # Gradle sets ndk.abiFilters from the target. --split-per-abi would
+      # conflict with that filter. Each runner has its own app-release.apk.
+      - name: Build ${{ matrix.abi }} release APK
+        run: |
+          flutter build apk --release --target-platform "$TARGET"
+          cp build/app/outputs/flutter-apk/app-release.apk "$ABI.apk"
+
+      - name: Verify ${{ matrix.abi }}, version, OCR and APK signature
+        run: |
+          apk="$ABI.apk"
+          version=$(sed -nE 's/^version: *([0-9.]+).*/\1/p' pubspec.yaml)
+          test -n "$version"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          tools=$(find "$sdk/build-tools" -maxdepth 2 -name aapt2 -executable | sort -V | tail -1)
+          test -n "$tools" || { echo "::error::Android build tools not found"; exit 1; }
+          tools=${tools%/*}
+          unzip -Z1 "$apk" > listing.txt
+          if grep '^lib/' listing.txt | grep -v "^lib/$ABI/"; then
+            echo "::error::$apk holds libraries of another architecture"
+            exit 1
+          fi
+          for needed in "lib/$ABI/libapp.so" "lib/$ABI/libflutter.so" \
+              "lib/$ABI/libtesseract.so" assets/tessdata/{fas,eng}.traineddata; do
+            grep -Fxq "$needed" listing.txt || {
+              echo "::error::$apk lacks $needed"; exit 1; }
+          done
+          badging=$("$tools/aapt2" dump badging "$apk")
+          grep -Fq "versionName='$version'" <<< "$badging" || {
+            echo "::error::$apk has the wrong versionName"; exit 1; }
+          grep -Fq "native-code: '$ABI'" <<< "$badging" || {
+            echo "::error::$apk does not declare $ABI"; exit 1; }
+          "$tools/apksigner" verify "$apk"
+          echo "$apk: only $ABI, OCR library and language data present, signature verified"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: for-signing-${{ matrix.abi }}
+          path: ${{ matrix.abi }}.apk
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+
+  package:
+    name: Sign and verify both APKs
+    needs: [checks, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: for-signing-*
+          merge-multiple: true
+          path: incoming
 
       - name: Read the version from pubspec.yaml
         run: |
@@ -55,89 +145,46 @@ jobs:
           PY
           mkdir -p apk-out
 
-      # The same key on every run, so a new APK installs over the previous one
-      # and the local archive survives the upgrade. Base64 keeps the binary
-      # store intact through the secret store.
-      - name: Prepare the signing key
+      # Independent runners would generate different debug certificates. Sign
+      # both checked APKs here, without exposing the release key to the builds.
+      - name: Sign both APKs with one key and verify the final signatures
         env:
           KEYSTORE_B64: ${{ secrets.IRONPIN_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.IRONPIN_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.IRONPIN_KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.IRONPIN_KEY_ALIAS }}
         run: |
-          if [ -z "${KEYSTORE_B64}" ]; then
-            echo "::warning::no IRONPIN_KEYSTORE_BASE64 secret: Gradle signs with the debug key"
-            exit 0
-          fi
-          keystore="$RUNNER_TEMP/ironpin-release.jks"
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$keystore"
-          chmod 600 "$keystore"
-          {
-            echo "IRONPIN_KEYSTORE=$keystore"
-            echo "IRONPIN_STORE_PASSWORD=$STORE_PASSWORD"
-            echo "IRONPIN_KEY_ALIAS=$KEY_ALIAS"
-            echo "IRONPIN_KEY_PASSWORD=$KEY_PASSWORD"
-          } >> "$GITHUB_ENV"
-
-      # One architecture per build, two builds.
-      #
-      # android/app/build.gradle sets ndk.abiFilters from the -Ptarget-platform
-      # that Flutter passes, so that the OCR library cannot put its other-ABI
-      # copies into the package. `--split-per-abi` asks Gradle for ABI splits as
-      # well, and Gradle refuses the two together ("ndk abiFilters cannot be
-      # present when splits abi filters are set"). This is the same pair of
-      # commands docs/BUILD.fa.md gives for a build by hand.
-      - name: Build the 32-bit APK (armeabi-v7a)
-        run: |
-          flutter build apk --release --target-platform android-arm
-          cp build/app/outputs/flutter-apk/app-release.apk \
-             "apk-out/IronPin-${IRONPIN_VERSION}-armeabi-v7a-release.apk"
-
-      - name: Build the 64-bit APK (arm64-v8a)
-        run: |
-          flutter build apk --release --target-platform android-arm64
-          cp build/app/outputs/flutter-apk/app-release.apk \
-             "apk-out/IronPin-${IRONPIN_VERSION}-arm64-v8a-release.apk"
-
-      # A package that carries libraries of the other architecture, lacks the
-      # OCR library or its language data, or is not signed, must fail here and
-      # not on a phone.
-      - name: Check what each APK contains
-        run: |
-          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          build_tools=$(ls -d "$sdk"/build-tools/* 2>/dev/null | sort -V | tail -1)
-          if [ -z "$build_tools" ] || [ ! -x "$build_tools/aapt2" ]; then
-            echo "::error::no aapt2 under $sdk/build-tools"
+          umask 077
+          keystore="$RUNNER_TEMP/ironpin.jks"
+          trap 'rm -f "$keystore"' EXIT
+          if [[ -n "$KEYSTORE_B64" ]]; then
+            : "${STORE_PASSWORD:?Missing store password}" "${KEY_ALIAS:?Missing alias}" "${KEY_PASSWORD:?Missing key password}"
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$keystore"
+          elif [[ "$GITHUB_REF" == refs/tags/v* || -n "$STORE_PASSWORD$KEY_ALIAS$KEY_PASSWORD" ]]; then
+            echo '::error::All four IRONPIN signing secrets are required for a release.'
             exit 1
+          else
+            echo '::warning::No release key. Both CI APKs will use a single temporary debug certificate.'
+            KEY_ALIAS=androiddebugkey
+            STORE_PASSWORD=$(openssl rand -hex 24)
+            KEY_PASSWORD=$STORE_PASSWORD
+            export STORE_PASSWORD KEY_PASSWORD
+            keytool -genkeypair -keystore "$keystore" -alias "$KEY_ALIAS" \
+              -storepass:env STORE_PASSWORD -keypass:env KEY_PASSWORD \
+              -dname 'CN=Android Debug, O=Android, C=US' -keyalg RSA -keysize 2048 -validity 10000
           fi
-          check() {
-            apk="apk-out/IronPin-${IRONPIN_VERSION}-$1-release.apk"
-            unzip -Z1 "$apk" > listing.txt
-            if grep '^lib/' listing.txt | grep -v "^lib/$1/"; then
-              echo "::error::$apk holds libraries of another architecture"
-              exit 1
-            fi
-            for needed in "lib/$1/libapp.so" "lib/$1/libflutter.so" \
-                "lib/$1/libtesseract.so" "assets/tessdata/fas.traineddata" \
-                "assets/tessdata/eng.traineddata"; do
-              grep -qx "$needed" listing.txt || {
-                echo "::error::$apk lacks $needed"
-                exit 1
-              }
-            done
-            badging=$("$build_tools/aapt2" dump badging "$apk")
-            echo "$badging" | grep -q "versionName='${IRONPIN_VERSION}'" || {
-              echo "::error::$apk has the wrong versionName"; exit 1; }
-            echo "$badging" | grep -q "native-code: '$1'" || {
-              echo "::error::$apk does not declare $1"; exit 1; }
-            # apksigner writes the certificate block to stderr, so both
-            # streams are captured; the digest below is read from this file.
-            "$build_tools/apksigner" verify --print-certs "$apk" 2>&1 \
-              | tee "apk-out/$1-certs.txt"
-            echo "$apk: only $1, OCR library and language data present"
-          }
-          check armeabi-v7a
-          check arm64-v8a
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          signer=$(find "$sdk/build-tools" -maxdepth 2 -name apksigner -executable | sort -V | tail -1)
+          test -n "$signer" || { echo "::error::apksigner not found"; exit 1; }
+          for abi in armeabi-v7a arm64-v8a; do
+            apk="apk-out/IronPin-${IRONPIN_VERSION}-$abi-release.apk"
+            "$signer" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+              --v4-signing-enabled false --out "$apk" "incoming/$abi.apk"
+            "$signer" verify --print-certs "$apk" 2>&1 | tee "apk-out/$abi-certs.txt"
+            grep -i 'certificate SHA-256 digest:' "apk-out/$abi-certs.txt" > "$abi.sha256"
+          done
+          cmp armeabi-v7a.sha256 arm64-v8a.sha256
           (cd apk-out && sha256sum *.apk | tee SHA256SUMS.txt)
 
       - uses: actions/upload-artifact@v4
@@ -147,6 +194,8 @@ jobs:
             apk-out/*.apk
             apk-out/SHA256SUMS.txt
           if-no-files-found: error
+          compression-level: 0
+          overwrite: true
 
       # The release notes carry the measured facts of this very run: sizes,
       # hashes and the signing certificate, all read from the files above.
