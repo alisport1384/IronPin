@@ -233,6 +233,11 @@ class _MarketHomeState extends State<MarketHome> with WidgetsBindingObserver {
           WidgetsBinding.instance
               .addPostFrameCallback((_) => _checkRetention());
         }
+        // IndexedStack keeps the tab mounted. Cancel its work when hidden and
+        // let it release stale rows on a refresh without starting a new scan.
+        if (tab != 0 && _pages[0] != null) {
+          _pages[0] = SourcesPage(c: c, active: false);
+        }
         // Reuse the exact widget instance for inactive tabs: no eager chart/info builds.
         _pages[tab] = switch (tab) {
           0 => SourcesPage(c: c),

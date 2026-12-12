@@ -116,8 +116,12 @@ void main() {
     expect(find.byKey(const ValueKey('source-spec-search')), findsOneWidget);
     expect(find.textContaining('ردیف‌های منبع'), findsOneWidget);
     final sourceDate = find.textContaining('تاریخ منبع');
-    await t.scrollUntilVisible(sourceDate, 300,
-        scrollable: find.byType(Scrollable).first);
+    for (var i = 0; i < 8 && sourceDate.evaluate().isEmpty; i++) {
+      await t.drag(find.byKey(const PageStorageKey('source-browser')),
+          const Offset(0, -450));
+      await t.pumpAndSettle();
+    }
+    expect(sourceDate, findsWidgets);
     expect(sourceDate, findsWidgets);
     expect(t.takeException(), isNull);
   });

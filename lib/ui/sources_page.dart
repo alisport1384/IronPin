@@ -1,111 +1,205 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/controller.dart';
 import '../data/sources.dart';
 import '../domain/market.dart';
-import '../domain/product_text.dart';
+import '../domain/source_browser.dart';
 import '../domain/source_catalog.dart';
 import '../domain/workbook_products.dart';
 import 'common.dart';
+import 'source_picker.dart';
 
 class SourcesPage extends StatefulWidget {
   final MarketController c;
-  const SourcesPage({super.key, required this.c});
+  final bool active;
+  const SourcesPage({super.key, required this.c, this.active = true});
 
   @override
   State<SourcesPage> createState() => _SourcesPageState();
 }
 
 class _SourcesPageState extends State<SourcesPage> {
-  String _productId = 'plate';
+  static const _previewLimit = 6;
+  String? _productId;
   String? _endpointId;
-  String? _factory;
-  String? _location;
-  String? _productName;
-  String _query = '';
+  final _search = TextEditingController();
+  final _fields = <SourceField, String>{};
+  Timer? _delay;
+  int _run = 0;
+  bool _filtering = false;
 
-  String _known(String value) {
-    final normalized = ProductText.normalize(value).toLowerCase();
-    return const {'', 'نامشخص', 'نامعلوم', 'unknown', '-'}.contains(normalized)
-        ? ''
-        : ProductText.normalize(value);
+  // A refresh publishes a *new* list, even if its length has not changed.
+  // Do not read a single quote on entry or re-index on progress notifications.
+  List<Quote>? _snapshot;
+  int _size = 0;
+  Map<String, List<Quote>>? _groups;
+  Map<String, String> _names = const {};
+  List<Quote> _rows = const [];
+
+  bool get _sameArchive =>
+      identical(_snapshot, widget.c.quotes) && _size == widget.c.quotes.length;
+  bool _cancelled(int run) =>
+      !mounted || run != _run || !widget.active || !_sameArchive;
+
+  void _cancel() {
+    ++_run;
+    _delay?.cancel();
+    _filtering = false;
   }
 
-  String _factoryOf(Quote q) => _known(SourceCatalog.evidence(
-      q, ['کارخانه', 'تولیدکننده', 'برند', 'نام کارخانه'],
-      fallback: q.brand));
+  @override
+  void dispose() {
+    _cancel();
+    _search.dispose();
+    super.dispose();
+  }
 
-  String _locationOf(Quote q) => _known(SourceCatalog.evidence(
-      q, ['محل تولید', 'محل بارگیری', 'بارگیری', 'محل تحویل'],
-      fallback: [q.loadingCity, q.loading, q.sellerCity]
-          .map(_known)
-          .firstWhere((s) => s.isNotEmpty, orElse: () => '')));
+  @override
+  void didUpdateWidget(SourcesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_productId == null) return;
+    if (!_sameArchive || oldWidget.c != widget.c) {
+      _reload();
+    } else if (oldWidget.active != widget.active) {
+      _cancel();
+      if (widget.active) {
+        if (_groups == null) {
+          _reload();
+        } else if (_endpointId != null) {
+          _applyFilters();
+        }
+      }
+    }
+  }
 
-  List<String> _options(Iterable<Quote> rows, String Function(Quote) read) =>
-      rows.map(read).where((s) => s.trim().isNotEmpty).toSet().toList()..sort();
+  void _resetEndpoint(String? id) {
+    _endpointId = id;
+    _fields.clear();
+    _search.clear();
+    _rows = _groups?[id] ?? const [];
+  }
 
   void _selectProduct(String id) {
+    if (_productId == id) return;
     setState(() {
       _productId = id;
-      _endpointId = null;
-      _factory = null;
-      _location = null;
-      _productName = null;
-      _query = '';
+      _resetEndpoint(null);
+      _reload();
+    });
+  }
+
+  void _reload() {
+    _cancel();
+    _groups = null;
+    _names = const {};
+    _rows = const [];
+    _snapshot = widget.c.quotes;
+    _size = _snapshot!.length;
+    if (widget.active) unawaited(_load(_run, _snapshot!, _productId!));
+  }
+
+  Future<void> _load(int run, List<Quote> snapshot, String product) async {
+    // Let the tap complete before the first short slice of work.
+    await Future<void>.delayed(Duration.zero);
+    final groups = await indexSources(snapshot, product, () => _cancelled(run));
+    if (groups == null || _cancelled(run)) return;
+    final names = <String, String>{};
+    // Resolve labels by ID once. A display lookup does not need to parse and
+    // canonicalise every URL, or scan all the endpoints for each matching ID.
+    final c = widget.c;
+    final descriptors = [
+      ...endpoints,
+      ...c.discoveredSources,
+      ...c.finderSources
+    ];
+    await visitSourceItems(descriptors, (item) {
+      if (groups.containsKey(item.id)) names[item.id] ??= item.name;
+    }, () => _cancelled(run));
+    if (_cancelled(run)) return;
+    setState(() {
+      _groups = groups;
+      _names = names;
+      if (!groups.containsKey(_endpointId)) {
+        _resetEndpoint(null);
+      } else {
+        _applyFilters();
+      }
     });
   }
 
   void _selectEndpoint(String id) {
+    if (_endpointId == id) return;
     setState(() {
-      _endpointId = id;
-      _factory = null;
-      _location = null;
-      _productName = null;
+      _cancel();
+      _resetEndpoint(id);
+    });
+  }
+
+  void _applyFilters({bool typing = false}) {
+    _cancel();
+    final source = _groups![_endpointId]!;
+    final query = _search.text.trim();
+    if (query.isEmpty && _fields.isEmpty) {
+      _rows = source;
+      return;
+    }
+    _filtering = true;
+    final run = _run;
+    final fields = Map.of(_fields);
+    _delay = Timer(typing ? const Duration(milliseconds: 220) : Duration.zero,
+        () async {
+      final result =
+          await filterSourceRows(source, fields, query, () => _cancelled(run));
+      if (result == null || _cancelled(run)) return;
+      setState(() {
+        _rows = result;
+        _filtering = false;
+      });
+    });
+  }
+
+  Future<void> _pickSource() async {
+    final groups = _groups!;
+    final value = await pickSourceValue(context,
+        title: 'انتخاب منبع',
+        values: groups.keys,
+        names: _names,
+        selected: _endpointId,
+        allowAll: false);
+    if (!mounted || !identical(groups, _groups) || value == null) return;
+    _selectEndpoint(value);
+  }
+
+  Future<void> _pickField(SourceField field) async {
+    final source = _groups![_endpointId]!;
+    final value = await pickSourceValue(context,
+        title: field.label,
+        values: source.map(field.read),
+        selected: _fields[field]);
+    if (!mounted ||
+        !identical(source, _groups?[_endpointId]) ||
+        value == null) {
+      return;
+    }
+    setState(() {
+      if (value.isEmpty) {
+        _fields.remove(field);
+      } else {
+        _fields[field] = value;
+      }
+      _applyFilters();
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final matching = SourceCatalog.forProduct(widget.c.quotes, _productId);
-    final sourceIds = matching.map((q) => q.endpoint).toSet();
-    final endpoints = widget.c.availableEndpoints;
-    final sources = [
-      for (final id in sourceIds)
-        endpoints.where((e) => e.id == id).firstOrNull ??
-            SourceEndpoint(id, id, '', '', '', 'نامشخص')
-    ]..sort((a, b) => a.name.compareTo(b.name));
-    if (_endpointId != null && !sourceIds.contains(_endpointId)) {
-      _endpointId = null;
-    }
-    final sourceRows = matching
-        .where((q) => _endpointId == null || q.endpoint == _endpointId)
-        .toList(growable: false);
-    final factories = _options(sourceRows, _factoryOf);
-    final locations = _options(sourceRows, _locationOf);
-    final productNames = sourceRows.map((q) => q.title).toSet().toList()
-      ..sort();
-    final query = ProductText.normalize(_query).toLowerCase();
-    final rows = sourceRows.where((q) {
-      if (_factory != null && _factoryOf(q) != _factory) return false;
-      if (_location != null && _locationOf(q) != _location) return false;
-      if (_productName != null && q.title != _productName) return false;
-      if (query.isEmpty) return true;
-      final text = ProductText.normalize([
-        q.title,
-        q.category,
-        q.productSearchText,
-        q.brand,
-        q.seller,
-        q.loading,
-        q.loadingCity,
-        q.sellerCity,
-        ...q.details.entries.map((e) => '${e.key} ${e.value}'),
-      ].join(' '))
-          .toLowerCase();
-      return text.contains(query);
-    }).toList(growable: false);
-
+    if (!widget.active) return const SizedBox.shrink();
+    final groups = _groups;
+    final rows = _rows;
     return CustomScrollView(
+      key: const PageStorageKey('source-browser'),
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
@@ -130,101 +224,74 @@ class _SourcesPageState extends State<SourcesPage> {
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
-                  children: workbookProducts.entries.map((entry) {
-                    final selected = entry.key == _productId;
-                    return ChoiceChip(
-                      label: Text(entry.value,
-                          style: const TextStyle(fontSize: 12)),
-                      selected: selected,
-                      onSelected: (_) => _selectProduct(entry.key),
-                    );
-                  }).toList(growable: false),
+                  children: [
+                    for (final entry in workbookProducts.entries)
+                      ChoiceChip(
+                        label: Text(entry.value,
+                            style: const TextStyle(fontSize: 12)),
+                        selected: entry.key == _productId,
+                        onSelected: (_) => _selectProduct(entry.key),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 14),
-                _sectionLabel(
-                    'منبع‌های دارای این کالا (${fmt(sources.length)})'),
-                const SizedBox(height: 7),
-                if (sources.isEmpty)
+                if (widget.c.quotes.isEmpty ||
+                    (groups != null && groups.isEmpty))
                   _notice(
                       'برای این کالا هنوز ردیف دریافت‌شده‌ای در آرشیو دستگاه نیست.')
-                else
-                  Wrap(
-                    spacing: 7,
-                    runSpacing: 7,
-                    children: sources.map((source) {
-                      final selected = source.id == _endpointId;
-                      return ChoiceChip(
-                        avatar: Icon(Icons.storefront_outlined,
-                            size: 16, color: selected ? teal : muted),
-                        label: Text(source.name, maxLines: 1),
-                        selected: selected,
-                        onSelected: (_) => _selectEndpoint(source.id),
-                      );
-                    }).toList(growable: false),
-                  ),
-                if (_endpointId != null) ...[
-                  const SizedBox(height: 14),
-                  TextField(
-                    key: const ValueKey('source-spec-search'),
-                    decoration: const InputDecoration(
-                      labelText: 'جست‌وجو در مشخصات و نام محصول',
-                      hintText: 'مثلاً سایز، ضخامت، کارخانه یا نوع',
-                      prefixIcon: Icon(Icons.search),
-                      isDense: true,
+                else if (_productId == null)
+                  _notice('برای دیدن منابع، یک کالا را انتخاب کنید.')
+                else if (groups == null) ...[
+                  _sectionLabel('در حال یافتن منابع…'),
+                  const SizedBox(height: 8),
+                  const LinearProgressIndicator(),
+                ] else ...[
+                  _sectionLabel(
+                      'منبع‌های دارای این کالا (${fmt(groups.length)})'),
+                  const SizedBox(height: 7),
+                  _sourceChoices(groups),
+                  if (_endpointId == null) ...[
+                    const SizedBox(height: 8),
+                    _notice(
+                        'یک منبع را انتخاب کنید تا مشخصات همان کالا نمایش داده شود.'),
+                  ] else ...[
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: _search,
+                      key: const ValueKey('source-spec-search'),
+                      decoration: const InputDecoration(
+                        labelText: 'جست‌وجو در مشخصات و نام محصول',
+                        hintText: 'مثلاً سایز، ضخامت، کارخانه یا نوع',
+                        prefixIcon: Icon(Icons.search),
+                        isDense: true,
+                      ),
+                      onChanged: (_) =>
+                          setState(() => _applyFilters(typing: true)),
                     ),
-                    onChanged: (value) => setState(() => _query = value),
-                  ),
-                  if (factories.isNotEmpty || locations.isNotEmpty) ...[
                     const SizedBox(height: 9),
                     Row(children: [
-                      if (factories.isNotEmpty)
-                        Expanded(
-                          child: _filterDropdown(
-                            label: 'برند / کارخانه طبق منبع',
-                            value: _factory,
-                            options: factories,
-                            onChanged: (value) =>
-                                setState(() => _factory = value),
-                          ),
-                        ),
-                      if (factories.isNotEmpty && locations.isNotEmpty)
-                        const SizedBox(width: 8),
-                      if (locations.isNotEmpty)
-                        Expanded(
-                          child: _filterDropdown(
-                            label: 'محل ثبت‌شده',
-                            value: _location,
-                            options: locations,
-                            onChanged: (value) =>
-                                setState(() => _location = value),
-                          ),
-                        ),
+                      Expanded(child: _filterButton(SourceField.factory)),
+                      const SizedBox(width: 8),
+                      Expanded(child: _filterButton(SourceField.location)),
                     ]),
-                  ],
-                  if (productNames.isNotEmpty) ...[
                     const SizedBox(height: 9),
-                    _filterDropdown(
-                      label: 'نام محصول طبق منبع',
-                      value: _productName,
-                      options: productNames,
-                      onChanged: (value) =>
-                          setState(() => _productName = value),
-                    ),
+                    _filterButton(SourceField.title),
+                    const SizedBox(height: 12),
+                    if (_filtering)
+                      const LinearProgressIndicator()
+                    else ...[
+                      _sectionLabel('ردیف‌های منبع (${fmt(rows.length)})'),
+                      const SizedBox(height: 7),
+                      if (rows.isEmpty)
+                        _notice('با این فیلترها ردیفی پیدا نشد.'),
+                    ],
                   ],
-                  const SizedBox(height: 12),
-                  _sectionLabel('ردیف‌های منبع (${fmt(rows.length)})'),
-                  const SizedBox(height: 7),
-                  if (rows.isEmpty) _notice('با این فیلترها ردیفی پیدا نشد.'),
-                ] else if (sources.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  _notice(
-                      'یک منبع را انتخاب کنید تا مشخصات همان کالا نمایش داده شود.'),
                 ],
               ],
             ),
           ),
         ),
-        if (_endpointId != null && rows.isNotEmpty)
+        if (!_filtering && rows.isNotEmpty)
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             sliver: SliverList(
@@ -238,24 +305,44 @@ class _SourcesPageState extends State<SourcesPage> {
     );
   }
 
-  Widget _filterDropdown({
-    required String label,
-    required String? value,
-    required List<String> options,
-    required ValueChanged<String?> onChanged,
-  }) =>
-      DropdownButtonFormField<String>(
-        value: value,
-        isExpanded: true,
-        decoration: InputDecoration(labelText: label, isDense: true),
-        items: [
-          const DropdownMenuItem<String>(value: null, child: Text('همه')),
-          ...options.map((option) => DropdownMenuItem<String>(
-                value: option,
-                child: Text(option, overflow: TextOverflow.ellipsis),
-              )),
-        ],
-        onChanged: onChanged,
+  Widget _sourceChoices(Map<String, List<Quote>> groups) {
+    // Keep the header bounded even with thousands of discovered sources.
+    final ids = groups.keys.take(_previewLimit).toList();
+    final selected = _endpointId;
+    if (selected != null && !ids.contains(selected)) ids.last = selected;
+    ids.sort((a, b) => (_names[a] ?? a).compareTo(_names[b] ?? b));
+    return Wrap(spacing: 7, runSpacing: 7, children: [
+      for (final id in ids)
+        ChoiceChip(
+          avatar: Icon(Icons.storefront_outlined,
+              size: 16, color: id == selected ? teal : muted),
+          label: Text(_names[id] ?? id,
+              maxLines: 1, overflow: TextOverflow.ellipsis),
+          selected: id == selected,
+          onSelected: (_) => _selectEndpoint(id),
+        ),
+      if (groups.length > _previewLimit)
+        OutlinedButton.icon(
+          key: const ValueKey('source-picker-all'),
+          onPressed: _pickSource,
+          icon: const Icon(Icons.search, size: 17),
+          label: Text('همهٔ منابع (${fmt(groups.length)})'),
+        ),
+    ]);
+  }
+
+  Widget _filterButton(SourceField field) => InkWell(
+        key: ValueKey('source-field-${field.name}'),
+        onTap: () => _pickField(field),
+        child: InputDecorator(
+          decoration: InputDecoration(labelText: field.label, isDense: true),
+          child: Row(children: [
+            Expanded(
+                child: Text(_fields[field] ?? 'همه',
+                    maxLines: 1, overflow: TextOverflow.ellipsis)),
+            const Icon(Icons.arrow_drop_down, size: 20),
+          ]),
+        ),
       );
 
   Widget _quoteCard(Quote q) {
@@ -332,7 +419,7 @@ class _SourcesPageState extends State<SourcesPage> {
       case 'plate':
       case 'cut_plate':
         return {
-          'نوع / جنس': SourceCatalog.productType(q, _productId),
+          'نوع / جنس': SourceCatalog.productType(q, _productId!),
           'ضخامت': SourceCatalog.thickness(q),
         };
       case 'channel':
@@ -342,7 +429,7 @@ class _SourcesPageState extends State<SourcesPage> {
         };
       case 'rebar':
         return {
-          'نوع': SourceCatalog.productType(q, _productId),
+          'نوع': SourceCatalog.productType(q, _productId!),
           'قطر': SourceCatalog.size(q),
           'طول': SourceCatalog.length(q),
         };
@@ -371,13 +458,13 @@ class _SourcesPageState extends State<SourcesPage> {
         };
       case 'tee':
         return {
-          'نوع لبه': SourceCatalog.productType(q, _productId),
+          'نوع لبه': SourceCatalog.productType(q, _productId!),
           'نمره': SourceCatalog.size(q),
         };
       case 'beam':
       case 'hbeam':
         return {
-          'نوع': SourceCatalog.productType(q, _productId),
+          'نوع': SourceCatalog.productType(q, _productId!),
           'سایز': SourceCatalog.size(q),
           'وزن': SourceCatalog.weight(q),
         };

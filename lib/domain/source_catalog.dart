@@ -4,7 +4,7 @@ import 'product_text.dart';
 /// Product-first filtering over actual stored market rows. No values are
 /// produced from the calculator's theoretical tables or from a web search.
 class SourceCatalog {
-  static String _text(Quote q) => ProductText.normalize([
+  static String _text(Quote q) => ProductText.normalizeLower([
         q.title,
         q.category,
         q.material,
@@ -14,52 +14,42 @@ class SourceCatalog {
         q.loadingCity,
         q.sellerCity,
         ...q.details.entries.map((e) => '${e.key} ${e.value}'),
-      ].join(' '))
-          .toLowerCase();
+      ].join(' '));
+
+  // The input is already lowercase. Only run the chosen family's expression
+  // and its exclusions, not all eleven expressions on every row.
+  static final _gusset = RegExp(r'لچکی|گوشواره(?:ای)? ورق');
+  static final _wallPost = RegExp(r'وال\s*پست|وادار');
+  static final _hBeam = RegExp(r'هاش|\bhe[abm]\b|h\s*beam');
+  static final _beam =
+      RegExp(r'تیر\s*آهن|تیرآهن|\b(?:ipe|ipn|inp|he[abm])\b|beam');
+  static final _tee = RegExp(r'سپری|پروفیل\s*t|t\s*bar|t-section');
+  static final _patterns = {
+    'cut_plate': _gusset,
+    'plate': RegExp(r'ورق|پلیت|sheet|plate'),
+    'wallpost': _wallPost,
+    'stud': RegExp(r'گل\s*میخ|گلمیخ|shear\s*stud'),
+    'hbeam': _hBeam,
+    'beam': _beam,
+    'rebar': RegExp(r'میل\s*گرد|میلگرد|rebar'),
+    'channel': RegExp(r'ناودانی|channel|\bup[ne]\b'),
+    'angle': RegExp(r'نبشی|angle|\bl\s*section\b'),
+    'tee': _tee,
+    'rhs': RegExp(r'پروفیل|قوطی|square\s*tube|rectangular\s*tube'),
+  };
 
   static bool matchesProduct(Quote q, String productId) {
+    final pattern = _patterns[productId];
+    if (pattern == null) return false;
     final text = _text(q);
-    final isGusset = RegExp(r'لچکی|گوشواره(?:ای)? ورق').hasMatch(text);
-    final isWallPost = RegExp(r'وال\s*پست|وادار').hasMatch(text);
-    final isStud = RegExp(r'گل\s*میخ|گلمیخ|shear\s*stud').hasMatch(text);
-    final isHBeam = RegExp(r'هاش|\bHE[ABM]\b|h\s*beam').hasMatch(text);
-    final isRebar = RegExp(r'میل\s*گرد|میلگرد|rebar').hasMatch(text);
-    final isChannel = RegExp(r'ناودانی|channel|\bUP[NE]\b').hasMatch(text);
-    final isAngle = RegExp(r'نبشی|angle|\bL\s*section\b').hasMatch(text);
-    final isTee = RegExp(r'سپری|پروفیل\s*T|t\s*bar|t-section').hasMatch(text);
-    final isProfile =
-        RegExp(r'پروفیل|قوطی|square\s*tube|rectangular\s*tube').hasMatch(text);
-    final isBeam =
-        RegExp(r'تیر\s*آهن|تیرآهن|\bIPE\b|\bIPN\b|\bINP\b|\bHE[ABM]\b|beam')
-            .hasMatch(text);
-    final isPlate = RegExp(r'ورق|پلیت|sheet|plate').hasMatch(text);
-
-    switch (productId) {
-      case 'cut_plate':
-        return isGusset;
-      case 'plate':
-        return isPlate && !isGusset && !isWallPost;
-      case 'wallpost':
-        return isWallPost;
-      case 'stud':
-        return isStud;
-      case 'hbeam':
-        return isHBeam && isBeam;
-      case 'beam':
-        return isBeam && !isHBeam;
-      case 'rebar':
-        return isRebar;
-      case 'channel':
-        return isChannel;
-      case 'angle':
-        return isAngle;
-      case 'tee':
-        return isTee;
-      case 'rhs':
-        return isProfile && !isTee;
-      default:
-        return false;
-    }
+    if (!pattern.hasMatch(text)) return false;
+    return switch (productId) {
+      'plate' => !_gusset.hasMatch(text) && !_wallPost.hasMatch(text),
+      'hbeam' => _beam.hasMatch(text),
+      'beam' => !_hBeam.hasMatch(text),
+      'rhs' => !_tee.hasMatch(text),
+      _ => true,
+    };
   }
 
   static List<Quote> forProduct(Iterable<Quote> rows, String productId) =>
