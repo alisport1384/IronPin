@@ -317,6 +317,8 @@ class _SourcesPageState extends State<SourcesPage> {
                       Expanded(child: _filterButton(SourceField.location)),
                     ]),
                     const SizedBox(height: 9),
+                    _filterButton(SourceField.city),
+                    const SizedBox(height: 9),
                     _filterButton(SourceField.title),
                     const SizedBox(height: 12),
                     if (_filtering)

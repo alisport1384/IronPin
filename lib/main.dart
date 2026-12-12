@@ -155,7 +155,7 @@ class _MarketHomeState extends State<MarketHome> with WidgetsBindingObserver {
   int tab = 1;
   String? chartId;
   Quote? chartQuote;
-  final List<Widget?> _pages = List.filled(7, null);
+  final List<Widget?> _pages = List.filled(8, null);
   bool _retentionOpen = false;
   String? _observedMonth;
   Future<void> _checkRetention() async {
@@ -257,7 +257,9 @@ class _MarketHomeState extends State<MarketHome> with WidgetsBindingObserver {
                     tab = 2;
                   })),
           4 => const QuickCalculatorView(workbookOnly: true),
-          5 => const QuickCalculatorView(),
+          5 =>
+            const QuickCalculatorView(workbookOnly: true, manualEditMode: true),
+          6 => const QuickCalculatorView(),
           _ => InfoPage(c: c),
         };
         return Scaffold(
@@ -404,6 +406,10 @@ class _MarketHomeState extends State<MarketHome> with WidgetsBindingObserver {
                     icon: Icon(Icons.calculate_outlined),
                     selectedIcon: Icon(Icons.calculate),
                     label: 'ماشین حساب'),
+                NavigationDestination(
+                    icon: Icon(Icons.edit_note_outlined),
+                    selectedIcon: Icon(Icons.edit_note),
+                    label: 'حساب دستی'),
                 NavigationDestination(
                     icon: Icon(Icons.scale_outlined),
                     selectedIcon: Icon(Icons.scale),

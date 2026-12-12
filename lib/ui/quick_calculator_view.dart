@@ -38,6 +38,7 @@ class _QuickServiceDraft {
 
 class _QuickItemDraft {
   String productId;
+  bool manualChanges = false;
   bool heavy = false;
   bool useTable = false;
   bool useExcelCatalog = false;
@@ -108,6 +109,7 @@ class _QuickItemDraft {
   }
 
   void _initFields() {
+    manualChanges = false;
     for (final c in fields.values) {
       c.dispose();
     }
@@ -126,8 +128,8 @@ class _QuickItemDraft {
     if (productId == 'wallpost') {
       fields['webWidthCm'] = TextEditingController(text: '۱۰٫۵');
       fields['flangeWidthCm'] = TextEditingController(text: '۶');
-      fields['pieceLengthM']!.text = '۳۰۰';
-      dimensionUnits['pieceLengthM'] = 'cm';
+      fields['pieceLengthM']!.text = '۳';
+      dimensionUnits['pieceLengthM'] = 'm';
     }
     if (productId == 'plate') {
       // Keep the familiar manual sheet inputs in centimetres.
@@ -202,8 +204,10 @@ class _QuickItemEvaluation {
 /// and service engine; market weights remain visibly identified as references.
 class QuickCalculatorView extends StatefulWidget {
   final bool workbookOnly;
+  final bool manualEditMode;
 
-  const QuickCalculatorView({super.key, this.workbookOnly = false});
+  const QuickCalculatorView(
+      {super.key, this.workbookOnly = false, this.manualEditMode = false});
 
   @override
   State<QuickCalculatorView> createState() => _QuickCalculatorViewState();
@@ -303,8 +307,9 @@ class _QuickCalculatorViewState extends State<QuickCalculatorView> {
 
   _QuickItemEvaluation _evaluate(_QuickItemDraft item) {
     final selected = item.preset;
-    final excelSelected = item.useExcelCatalog ? item.excelPreset : null;
-    final useTable = item.useTable && selected != null;
+    final excelSelected =
+        item.useExcelCatalog && !item.manualChanges ? item.excelPreset : null;
+    final useTable = !item.manualChanges && item.useTable && selected != null;
     final useExcel = excelSelected != null;
     final values = <String, double>{};
     for (final field in item.spec.fields) {
@@ -332,7 +337,7 @@ class _QuickCalculatorViewState extends State<QuickCalculatorView> {
       }
       values[field.key] = value;
     }
-    if (item.productId == 'wallpost' && !useExcel) {
+    if (item.productId == 'wallpost' && !useExcel && !item.manualChanges) {
       final webCm = _read(item.fields['webWidthCm']!, 'جان وال‌پست');
       final flangeCm = _read(item.fields['flangeWidthCm']!, 'بال وال‌پست');
       values['widthMm'] = (webCm + 2 * flangeCm) * 10;
@@ -747,9 +752,9 @@ class _QuickCalculatorViewState extends State<QuickCalculatorView> {
     final editableLength = _usesBranchLengthChoice(item);
     final enteredLength = number(item.fields['pieceLengthM']?.text ?? '');
     final length = editableLength
-        ? item.productId == 'wallpost'
-            ? (enteredLength == null ? null : enteredLength / 100)
-            : enteredLength
+        ? enteredLength == null
+            ? null
+            : _normaliseDimension(item, 'pieceLengthM', enteredLength)
         : p.defaultPieceLengthM;
     final weight = editableLength
         ? (length == null
@@ -992,8 +997,8 @@ class _QuickCalculatorViewState extends State<QuickCalculatorView> {
             fmt((double.tryParse(idParts[2]) ?? 0) / 10, decimals: 2);
       }
       if (length != null) {
-        item.fields['pieceLengthM']!.text = fmt(length * 100, decimals: 2);
-        item.dimensionUnits['pieceLengthM'] = 'cm';
+        item.fields['pieceLengthM']!.text = fmt(length, decimals: 3);
+        item.dimensionUnits['pieceLengthM'] = 'm';
       }
     }
   }
@@ -1196,23 +1201,6 @@ class _QuickCalculatorViewState extends State<QuickCalculatorView> {
           }),
         ));
       }
-      if (widget.workbookOnly && _usesBranchLengthChoice(item)) {
-        children.add(Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: TextField(
-            controller: item.fields['pieceLengthM'],
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: item.productId == 'wallpost'
-                  ? 'طول دلخواه وال‌پست'
-                  : 'طول دلخواه شاخه',
-              suffixText: item.productId == 'wallpost' ? 'سانتی‌متر' : 'متر',
-              isDense: true,
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-        ));
-      }
       children.add(_excelDetailsCard(item, chosen));
       if (!widget.workbookOnly) {
         children.add(infoBox('منبع داده', chosen.sourceNote));
@@ -1316,12 +1304,22 @@ class _QuickCalculatorViewState extends State<QuickCalculatorView> {
       error = 'ورودی این ردیف کامل یا معتبر نیست.';
     }
 
-    final usesExcelPreset = item.useExcelCatalog && item.excelPreset != null;
+    final usesExcelPreset =
+        item.useExcelCatalog && item.excelPreset != null && !item.manualChanges;
     final usesPreset =
         (item.useTable && item.preset != null) || usesExcelPreset;
     final fieldsToShow = item.spec.fields.where((f) {
-      if ((widget.workbookOnly && item.useExcelCatalog) || usesExcelPreset) {
+      if ((widget.workbookOnly &&
+              item.useExcelCatalog &&
+              !item.manualChanges) ||
+          usesExcelPreset) {
         return false;
+      }
+      if (item.manualChanges) {
+        return !(widget.workbookOnly &&
+                _usesBranchLengthChoice(item) &&
+                f.key == 'pieceLengthM') &&
+            !(item.productId == 'ghameh' && f.key == 'accessoriesKg');
       }
       if (item.productId == 'channel') {
         return f.key == 'pieceLengthM';
@@ -1373,6 +1371,29 @@ class _QuickCalculatorViewState extends State<QuickCalculatorView> {
           if (!widget.workbookOnly && item.presetGroup != null)
             _presetControls(item),
           _excelCatalogControls(item),
+          if (widget.manualEditMode)
+            SwitchListTile(
+              key: const ValueKey('workbook-manual-changes'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('تغییرات دستی'),
+              subtitle: const Text(
+                  'مقادیر ردیف انتخاب‌شده را ویرایش کنید؛ وزن با همین مقادیر دوباره محاسبه می‌شود.'),
+              value: item.manualChanges,
+              onChanged: (enabled) => setState(() {
+                item.manualChanges = enabled;
+                if (enabled) item.useTable = false;
+                if (!enabled) _applyExcelPreset(item, item.excelPreset);
+              }),
+            ),
+          if (widget.workbookOnly && _usesBranchLengthChoice(item))
+            _dimensionField(
+              item,
+              'pieceLengthM',
+              item.productId == 'wallpost'
+                  ? 'طول دلخواه وال‌پست'
+                  : 'طول دلخواه شاخه',
+              item.fields['pieceLengthM']!,
+            ),
           if (!widget.workbookOnly && item.productId == 'ghameh')
             infoBox('فرض محاسبه بلت',
                 'مشخصات بدنه مانند میلگرد است. طول رزوه را جداگانه وارد کنید؛ کاهش تقریبی برای رزوه متریک برشی از قطر اسمی تا ریشه محاسبه می‌شود. در رزوه رول‌شده این کسر تقریباً اعمال نمی‌شود.'),
@@ -1418,7 +1439,9 @@ class _QuickCalculatorViewState extends State<QuickCalculatorView> {
               helper:
                   'از جدول همان استاندارد/کارخانه وارد کنید؛ ارتفاع تنها وزن را تعیین نمی‌کند.',
             ),
-          if (item.productId == 'wallpost' && !usesExcelPreset) ...[
+          if (item.productId == 'wallpost' &&
+              !usesExcelPreset &&
+              !item.manualChanges) ...[
             _numberField('جان وال‌پست (cm)', item.fields['webWidthCm']!),
             _numberField('بال هر طرف (cm)', item.fields['flangeWidthCm']!),
           ],

@@ -219,6 +219,13 @@ void main() {
     final wallpostLength = find.byWidgetPredicate((widget) =>
         widget is TextField &&
         widget.decoration?.labelText == 'طول دلخواه وال‌پست');
+    final metre = find.byWidgetPredicate(
+        (widget) => widget is DropdownButton<String> && widget.value == 'm');
+    expect(metre, findsOneWidget);
+    await tester.tap(metre);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('سانتی‌متر').last);
+    await tester.pumpAndSettle();
     await tester.enterText(wallpostLength, '50');
     await tester.pumpAndSettle();
     expect(find.text('۱٫۷۶۵ کیلوگرم'), findsWidgets);

@@ -6,7 +6,8 @@ Quote _quote(String id,
         {String title = 'ورق سیاه ST37',
         double? amount = 120000,
         String endpoint = 'shop',
-        String raw = ''}) =>
+        String raw = '',
+        Map<String, String> extra = const {}}) =>
     Quote(
       id: id,
       endpoint: endpoint,
@@ -17,7 +18,7 @@ Quote _quote(String id,
       fetchedAt: DateTime.utc(2026, 12, 12),
       sourceUrl: '',
       amount: amount,
-      details: raw.isEmpty ? const {} : {'مبلغ استخراج‌شده': raw},
+      details: {...extra, if (raw.isNotEmpty) 'مبلغ استخراج‌شده': raw},
     );
 
 void main() {
@@ -37,6 +38,20 @@ void main() {
         ['priced', 'text-price', 'other']);
     expect(groups.values.expand((rows) => rows).any((q) => q.amount == 0),
         isFalse);
+  });
+
+  test('city filter matches the source city instead of doing nothing',
+      () async {
+    final rows = [
+      _quote('tehran', extra: const {'شهر': 'تهران'}),
+      _quote('tabriz', extra: const {'استان': 'تبریز'}),
+      _quote('loading-city', extra: const {}),
+    ];
+    expect(SourceField.city.read(rows[0]), 'تهران');
+    expect(SourceField.city.read(rows[1]), 'تبریز');
+    final visible = await filterSourceRows(
+        rows, {SourceField.city: 'تهران'}, '', () => false);
+    expect(visible!.map((q) => q.id), ['tehran']);
   });
 
   test('all-source view keeps sources grouped in first-seen source order',

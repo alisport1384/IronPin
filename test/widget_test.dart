@@ -39,7 +39,7 @@ void main() {
     c.dispose();
     await c.store.close();
   });
-  testWidgets('RTL app has seven working tabs and truthful empty state',
+  testWidgets('RTL app has eight working tabs and truthful empty state',
       (t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
@@ -54,6 +54,7 @@ void main() {
     expect(find.text('نمودار'), findsOneWidget);
     expect(find.text('رنج‌گیری'), findsOneWidget);
     expect(find.text('ماشین حساب'), findsOneWidget);
+    expect(find.text('حساب دستی'), findsOneWidget);
     expect(find.text('حساب سریع'), findsOneWidget);
     expect(find.text('اطلاعات'), findsOneWidget);
     expect(find.text('هنوز قیمتی دریافت نشده'), findsOneWidget);
@@ -96,6 +97,35 @@ void main() {
     expect(t.takeException(), isNull);
   });
   testWidgets(
+      'manual workbook calculator edits values and changes computed weight',
+      (t) async {
+    await t.pumpWidget(IronPinApp(controller: c));
+    await t.pumpAndSettle();
+    await t.tap(find.text('حساب دستی'));
+    await t.pumpAndSettle();
+    expect(
+        find.byKey(const ValueKey('workbook-manual-changes')), findsOneWidget);
+
+    String rowWeight() =>
+        t.widget<Text>(find.textContaining('وزن این ردیف:').first).data!;
+    final before = rowWeight();
+    final manualSwitch = find.byKey(const ValueKey('workbook-manual-changes'));
+    await t.ensureVisible(manualSwitch);
+    t.widget<SwitchListTile>(manualSwitch).onChanged!(true);
+    await t.pumpAndSettle();
+    final thickness = find.byWidgetPredicate((widget) =>
+        widget is TextField &&
+        (widget.decoration?.labelText ?? '').contains('ضخامت'));
+    expect(thickness, findsOneWidget);
+    await t.ensureVisible(thickness);
+    await t.enterText(thickness, '۱۰');
+    await t.pumpAndSettle();
+    expect(rowWeight(), isNot(before));
+
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
       'sources tab filters by calculator product and actual source rows',
       (t) async {
     c.quotes = SourceParser.parse(
@@ -114,6 +144,7 @@ void main() {
     await t.tap(find.text('آهن ملل • میلگرد'));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('source-spec-search')), findsOneWidget);
+    expect(find.byKey(const ValueKey('source-field-city')), findsOneWidget);
     expect(find.textContaining('ردیف‌های منبع'), findsOneWidget);
     final sourceDate = find.textContaining('تاریخ منبع');
     for (var i = 0; i < 8 && sourceDate.evaluate().isEmpty; i++) {

@@ -44,6 +44,7 @@ Future<Map<String, List<Quote>>?> indexSources(
 enum SourceField {
   factory('برند / کارخانه طبق منبع'),
   location('محل ثبت‌شده'),
+  city('شهر'),
   title('نام محصول طبق منبع');
 
   const SourceField(this.label);
@@ -74,6 +75,21 @@ enum SourceField {
           if (known.isNotEmpty) return known;
         }
         return '';
+      case SourceField.city:
+        final direct = SourceCatalog.evidence(q, const [
+          'شهر بارگیری',
+          'شهر محل تحویل',
+          'شهر فروشنده',
+          'شهرستان',
+          'استان',
+          'شهر'
+        ]);
+        if (direct.isNotEmpty) return _known(direct);
+        for (final value in [q.loadingCity, q.sellerCity]) {
+          final known = _known(value);
+          if (known.isNotEmpty) return known;
+        }
+        return '';
     }
   }
 }
@@ -90,7 +106,8 @@ Future<List<Quote>?> filterSourceRows(
   final hits = <Quote>[];
   final done = await visitSourceItems(rows, (q) {
     for (final field in fields.entries) {
-      if (field.key.read(q) != field.value) return;
+      if (ProductText.normalizeLower(field.key.read(q)) !=
+          ProductText.normalizeLower(field.value)) return;
     }
     if (needle.isEmpty ||
         ProductText.normalizeLower(q.title).contains(needle) ||
