@@ -77,8 +77,8 @@ class PreparedIndex {
       for (final item in rawList)
         (
           source: item.source,
-          row: _factCache.putIfAbsent(
-              item.raw, () => RowFacts.fromRow(item.raw))
+          row:
+              _factCache.putIfAbsent(item.raw, () => RowFacts.fromRow(item.raw))
         )
     ];
     _byFamily[family] = built;
@@ -87,7 +87,8 @@ class PreparedIndex {
 }
 
 PreparedIndex prepare(List<Map<String, Object?>> indexRows) {
-  final rawByFamily = <String, List<({int source, Map<String, Object?> raw})>>{};
+  final rawByFamily =
+      <String, List<({int source, Map<String, Object?> raw})>>{};
   for (var i = 0; i < indexRows.length; i++) {
     final raw = indexRows[i];
     final family = raw['family'] as String? ?? '';
@@ -96,10 +97,15 @@ PreparedIndex prepare(List<Map<String, Object?>> indexRows) {
   return PreparedIndex._raw(indexRows.length, rawByFamily);
 }
 
-({List<Map<String, Object?>> rows, List<Map<String, Object?>> ranges,
-  Map<String, int> excluded, int kept, List<Map<String, Object?>> catalog,
-  List<Map<String, Object?>> candidates, List<int> announceIndices})
-    project(
+({
+  List<Map<String, Object?>> rows,
+  List<Map<String, Object?>> ranges,
+  Map<String, int> excluded,
+  int kept,
+  List<Map<String, Object?>> catalog,
+  List<Map<String, Object?>> candidates,
+  List<int> announceIndices
+}) project(
   List<Map<String, Object?>> indexRows, {
   required String family,
   required Map<String, String> fields,
@@ -117,7 +123,8 @@ PreparedIndex prepare(List<Map<String, Object?>> indexRows) {
     matching.add((source: i, row: row));
   }
   return projectPrepared(
-    PreparedIndex._(indexRows.length, {if (matching.isNotEmpty) family: matching}),
+    PreparedIndex._(
+        indexRows.length, {if (matching.isNotEmpty) family: matching}),
     family: family,
     fields: fields,
     basis: basis,
@@ -128,10 +135,15 @@ PreparedIndex prepare(List<Map<String, Object?>> indexRows) {
 }
 
 /// Same answer as [project], over an index that is already expanded.
-({List<Map<String, Object?>> rows, List<Map<String, Object?>> ranges,
-  Map<String, int> excluded, int kept, List<Map<String, Object?>> catalog,
-  List<Map<String, Object?>> candidates, List<int> announceIndices})
-    projectPrepared(
+({
+  List<Map<String, Object?>> rows,
+  List<Map<String, Object?>> ranges,
+  Map<String, int> excluded,
+  int kept,
+  List<Map<String, Object?>> catalog,
+  List<Map<String, Object?>> candidates,
+  List<int> announceIndices
+}) projectPrepared(
   PreparedIndex index, {
   required String family,
   required Map<String, String> fields,
@@ -189,8 +201,8 @@ PreparedIndex prepare(List<Map<String, Object?>> indexRows) {
   final groupBasis = <String, String>{};
   final excluded = <String, int>{};
   for (final item in kept) {
-    if (!seenRows.add(
-        '${item.value.wire['endpoint']}\u0001${item.value.wire['id']}')) {
+    if (!seenRows
+        .add('${item.value.wire['endpoint']}\u0001${item.value.wire['id']}')) {
       continue;
     }
     final index = rows.length;
@@ -204,7 +216,8 @@ PreparedIndex prepare(List<Map<String, Object?>> indexRows) {
         : (resolvedRowBasis(item.row.prices, item.row.unit) ?? unpricedBasis);
     final price = unit == unpricedBasis ? null : item.row.priceIn(unit);
     if (unit == unpricedBasis) {
-      const reason = 'واحد قیمت در منبع مشخص نیست؛ مبلغ دیده می‌شود ولی در میانگین نیست';
+      const reason =
+          'واحد قیمت در منبع مشخص نیست؛ مبلغ دیده می‌شود ولی در میانگین نیست';
       excluded[reason] = (excluded[reason] ?? 0) + 1;
       continue;
     }
@@ -294,7 +307,8 @@ PreparedIndex prepare(List<Map<String, Object?>> indexRows) {
     kept: kept.length,
     catalog: [for (final item in catalogRows) item.row.toWire()],
     candidates: [
-      for (final i in allCandidates) {...rows[i], 'counted': counted.contains(i)}
+      for (final i in allCandidates)
+        {...rows[i], 'counted': counted.contains(i)}
     ],
     announceIndices: countedCandidates
   );
@@ -348,8 +362,7 @@ class CatalogueItem {
   /// fetched later — see [buildAnswer].
   final CandidateMark? mark;
 
-  CatalogueItem(this.key, this.wire, this.at,
-      {this.counted = true, this.mark});
+  CatalogueItem(this.key, this.wire, this.at, {this.counted = true, this.mark});
 
   /// Built only when the entry is actually shown.
   late final Quote example = quoteFromWire(wire);
@@ -376,23 +389,30 @@ class RangeAnswer {
   final int keptRows;
   final DateTime at;
   final bool fromMemory;
-  const RangeAnswer(this.result, this.catalog, this.inputRows, this.keptRows,
-      this.at,
+  const RangeAnswer(
+      this.result, this.catalog, this.inputRows, this.keptRows, this.at,
       {this.fromMemory = false, List<CatalogueItem>? candidates})
       : candidates = candidates ?? catalog;
 
-  RangeAnswer asMemory() => RangeAnswer(result, catalog, inputRows, keptRows, at,
-      fromMemory: true, candidates: candidates);
+  RangeAnswer asMemory() =>
+      RangeAnswer(result, catalog, inputRows, keptRows, at,
+          fromMemory: true, candidates: candidates);
 }
 
 /// The UI-facing answer of a projection, built once inside the worker isolate.
 RangeAnswer buildAnswer(
-  ({List<Map<String, Object?>> rows, List<Map<String, Object?>> ranges,
-          Map<String, int> excluded, int kept,
-          List<Map<String, Object?>> catalog,
-          List<Map<String, Object?>> candidates,
-          List<int> announceIndices}) projected,
-  {required String basis, required DateTime at, required int inputRows}) {
+    ({
+      List<Map<String, Object?>> rows,
+      List<Map<String, Object?>> ranges,
+      Map<String, int> excluded,
+      int kept,
+      List<Map<String, Object?>> catalog,
+      List<Map<String, Object?>> candidates,
+      List<int> announceIndices
+    }) projected,
+    {required String basis,
+    required DateTime at,
+    required int inputRows}) {
   final wires = projected.rows;
   final quotes = [for (final wire in wires) quoteFromWire(wire)];
   final ranges = [
@@ -415,7 +435,8 @@ RangeAnswer buildAnswer(
     final unit = range['basis'] as String;
     final indices = [for (final i in range['indices'] as List) i as int];
     final values = [
-      for (final i in indices) toman(quotes[i].priceFor(unit), quotes[i].currency)!
+      for (final i in indices)
+        toman(quotes[i].priceFor(unit), quotes[i].currency)!
     ];
     final marks = _marksFor(values,
         ids: [for (final i in indices) quotes[i].id],
@@ -435,15 +456,12 @@ RangeAnswer buildAnswer(
   // listed candidate is counted in them.
   final candidates = <CatalogueItem>[
     for (final i in projected.announceIndices)
-      CatalogueItem('${wires[i]['endpoint']}:${wires[i]['id']}:$i', wires[i], at,
+      CatalogueItem(
+          '${wires[i]['endpoint']}:${wires[i]['id']}:$i', wires[i], at,
           counted: true, mark: markByIndex[i])
   ];
-  return RangeAnswer(
-      ProductRangeResult(quotes, ranges, projected.excluded, at),
-      candidates,
-      inputRows,
-      projected.kept,
-      at,
+  return RangeAnswer(ProductRangeResult(quotes, ranges, projected.excluded, at),
+      candidates, inputRows, projected.kept, at,
       candidates: candidates);
 }
 
@@ -500,8 +518,7 @@ List<CandidateMark> _marksFor(List<double> prices,
   for (final q in quotes) {
     final marketAt = q.marketAt;
     if (marketAt == null || marketAt.isAfter(now)) continue;
-    final unit =
-        basis.isNotEmpty ? basis : (resolvedBasis(q) ?? unpricedBasis);
+    final unit = basis.isNotEmpty ? basis : (resolvedBasis(q) ?? unpricedBasis);
     if (unit == unpricedBasis) continue;
     final price = toman(q.priceFor(unit), q.currency);
     if (price == null || !price.isFinite || price <= 0) continue;
@@ -754,8 +771,23 @@ class CandidateSelector {
     final unit = raw['unit'] as String? ?? '';
     final currency = raw['currency'] as String? ?? '';
     final packed = raw['prices'] as String? ?? '';
-    final price = _resolvePrice(
-        packed, unit, scope.basis, currency, raw['amount'] as num?);
+    final amount = raw['amount'] as num?;
+    final amountRaw = raw['amount_raw'] as String? ?? '';
+    final hasPrice = (amount != null && amount.isFinite && amount > 0) ||
+        Quote.isUsableTextAmount(amountRaw);
+    const offerUnits = {'kg', 'ton', 'sheet', 'piece', 'roll', 'm', 'm2'};
+    final hasMeasure = offerUnits.contains(unit) ||
+        offerUnits.any((basis) => packedPriceOf(packed, basis) != null);
+    if (!hasPrice || !hasMeasure) {
+      unpriced++;
+      if (offerSlot != null) {
+        _slotState![offerSlot] = 2;
+      } else if (endpoint != null && offerId != null) {
+        (_held[endpoint] ??= {}).add(offerId);
+      }
+      return false;
+    }
+    final price = _resolvePrice(packed, unit, scope.basis, currency, amount);
     final comparable = price != null && price.isFinite && price > 0;
     if (!comparable) {
       final hasTextAmount =

@@ -59,10 +59,13 @@ void main() {
       const CandidateScope(basis: 'kg', query: 'ورق', maxAgeDays: 30),
       const CandidateScope(
           basis: 'original', query: '', maxAgeDays: 30, category: 'ورق'),
-      const CandidateScope(basis: 'kg', query: 'قرص آهن یک ورق', maxAgeDays: 30),
+      const CandidateScope(
+          basis: 'kg', query: 'قرص آهن یک ورق', maxAgeDays: 30),
     ]) {
-      final sync = selectCandidates(rows, scope: scope, nowMs: now.millisecondsSinceEpoch);
-      final selector = CandidateSelector(scope: scope, nowMs: now.millisecondsSinceEpoch);
+      final sync = selectCandidates(rows,
+          scope: scope, nowMs: now.millisecondsSinceEpoch);
+      final selector =
+          CandidateSelector(scope: scope, nowMs: now.millisecondsSinceEpoch);
       for (final row in rows) {
         selector.add(row);
       }
@@ -72,6 +75,34 @@ void main() {
       expect(sliced.undated, sync.undated);
       expect(sliced.unpriced, sync.unpriced);
     }
+  });
+
+  test('candidate selection rejects no-price and no-unit rows globally', () {
+    final now = DateTime.now().toUtc();
+    final rows = [
+      _wire(1, now),
+      {
+        ..._wire(2, now),
+        'unit': 'unknown',
+        'prices': '',
+      },
+      {
+        ..._wire(3, now),
+        'amount': null,
+        'amount_raw': '',
+        'prices': '',
+      },
+      {
+        ..._wire(4, now),
+        'unit': 'piece',
+        'prices': 'piece\u000150000',
+      },
+    ];
+    final result = selectCandidates(rows,
+        scope:
+            const CandidateScope(basis: 'original', query: '', maxAgeDays: 30),
+        nowMs: now.millisecondsSinceEpoch);
+    expect(result.wires.map((row) => row['id']), ['id-1', 'id-4']);
   });
 
   test('packedPriceOf reads exactly what unpackPrices reads', () {
@@ -130,8 +161,8 @@ void main() {
               .rawQuery("SELECT name FROM sqlite_master WHERE type='index'"))
           .map((r) => r['name'])
           .toSet();
-      expect(indexNames,
-          containsAll(['range_index_market', 'range_index_offer']));
+      expect(
+          indexNames, containsAll(['range_index_market', 'range_index_offer']));
 
       final session = RangeSession(store);
       const scope = CandidateScope(basis: 'kg', query: 'ورق', maxAgeDays: 30);
@@ -144,9 +175,7 @@ void main() {
       expect(sliced.quotes.map((q) => q.id).toList(),
           sync.quotes.map((q) => q.id).toList());
       // Newest-first order is preserved without a per-query sort.
-      final ats = [
-        for (final w in sliced.wires) (w['market_at'] as int?) ?? 0
-      ];
+      final ats = [for (final w in sliced.wires) (w['market_at'] as int?) ?? 0];
       final sorted = ats.toList()..sort((a, b) => b.compareTo(a));
       expect(ats, sorted);
       // The sliced scan yields to the event loop: after one zero-delay turn

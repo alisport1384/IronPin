@@ -31,6 +31,38 @@ void main() {
     expect((await store.latest()).single.amount, 100);
     expect((await store.history('a')).length, 1);
   });
+  test('snapshot rejects offers without price or usable measure', () async {
+    final noPrice = q(0, id: 'no-price');
+    final noMeasure = Quote(
+      id: 'no-measure',
+      endpoint: 'e',
+      seller: 'test',
+      title: 'میلگرد بدون واحد',
+      category: 'میلگرد',
+      unit: 'unknown',
+      amount: 100,
+      sourceUrl: 'https://example.com',
+      sourceDateRaw: '2026-11-05T08:00:00Z',
+      fetchedAt: DateTime.utc(2026, 11, 5, 9),
+    );
+    final perBranch = Quote(
+      id: 'branch',
+      endpoint: 'e',
+      seller: 'test',
+      title: 'میلگرد شاخه‌ای',
+      category: 'میلگرد',
+      unit: 'piece',
+      amount: 200,
+      sourceUrl: 'https://example.com',
+      sourceDateRaw: '2026-11-05T08:00:00Z',
+      fetchedAt: DateTime.utc(2026, 11, 5, 9),
+    );
+    await store.saveSnapshot('e', [q(100), noPrice, noMeasure, perBranch]);
+    expect((await store.latest()).map((row) => row.id), ['a', 'branch']);
+    expect(await store.history('no-price'), isEmpty);
+    expect(await store.history('no-measure'), isEmpty);
+  });
+
   test('unchanged refresh updates seen time but not historical price point',
       () async {
     await store.saveSnapshot('e', [q(100)]);
@@ -102,7 +134,8 @@ void main() {
     await store.saveSnapshot('e', [q(110)], replaceMissing: false);
     expect((await store.latest()).length, 2);
     expect((await store.latest()).firstWhere((r) => r.id == 'b').amount, 200);
-    expect((await store.syncStates())['e']!['message'], contains('ردیف‌های قبلی حفظ شدند'));
+    expect((await store.syncStates())['e']!['message'],
+        contains('ردیف‌های قبلی حفظ شدند'));
   });
   test(
       'v2 reparsing retires old v1 model ids only in reread posts; history and unread data survive',

@@ -158,6 +158,65 @@ void main() {
   });
 
   testWidgets(
+      'Sources city filter applies to all-source product view, not loading city',
+      (t) async {
+    t.view.physicalSize = const Size(390, 844);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    c.quotes = [
+      Quote(
+        id: 'seller-mashhad',
+        endpoint: 'seller-mashhad',
+        seller: 'فروشنده مشهد',
+        sellerCity: 'مشهد',
+        loading: 'شیراز',
+        loadingCity: 'شیراز',
+        title: 'میلگرد مشهد',
+        category: 'میلگرد',
+        unit: 'kg',
+        amount: 50000,
+        fetchedAt: DateTime.utc(2026, 12, 12),
+        sourceUrl: '',
+        details: const {'شهر بارگیری': 'شیراز'},
+      ),
+      Quote(
+        id: 'seller-tehran',
+        endpoint: 'seller-tehran',
+        seller: 'فروشنده تهران',
+        sellerCity: 'تهران',
+        title: 'میلگرد تهران',
+        category: 'میلگرد',
+        unit: 'kg',
+        amount: 51000,
+        fetchedAt: DateTime.utc(2026, 12, 12),
+        sourceUrl: '',
+      ),
+    ];
+    c.filter.windowDays = 0;
+    await t.pumpWidget(IronPinApp(controller: c));
+    await t.pumpAndSettle();
+    await t.tap(find.text('منابع'));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(ChoiceChip, 'میلگرد'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('source-all-items-toggle')));
+    await t.pumpAndSettle();
+
+    final cityFilter = find.byKey(const ValueKey('source-field-city'));
+    await t.scrollUntilVisible(cityFilter, 200,
+        scrollable: find.byType(Scrollable).first, maxScrolls: 10);
+    await t.tap(cityFilter);
+    await t.pumpAndSettle();
+    await t.tap(find.text('مشهد').last);
+    await t.pumpAndSettle();
+
+    expect(find.text('میلگرد مشهد'), findsOneWidget);
+    expect(find.text('میلگرد تهران'), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets(
       'observed real fixture offers render without overflow on narrow screen',
       (t) async {
     t.view.physicalSize = const Size(360, 800);

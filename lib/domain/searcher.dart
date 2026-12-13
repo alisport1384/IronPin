@@ -178,7 +178,12 @@ class Searcher {
     // statement about the city, only about the province.
     final named = <({String label, String city, String province, bool exact})>[
       if (declared.isNotEmpty)
-        (label: 'منبع', city: declared, province: declaredProvince, exact: true),
+        (
+          label: 'منبع',
+          city: declared,
+          province: declaredProvince,
+          exact: true
+        ),
       if (place.addressCity.isNotEmpty)
         (
           label: 'آدرس',
@@ -230,8 +235,7 @@ class Searcher {
             '؛ دقیق‌ترین شاهد ثبت شد';
       } else {
         comparison = 'ناهم‌خوان؛ قوی‌ترین شاهد ثبت شد';
-        conflicts
-            .add(named.map((e) => '${e.label}: ${e.city}').join(' ≠ '));
+        conflicts.add(named.map((e) => '${e.label}: ${e.city}').join(' ≠ '));
       }
     }
     final province = chosen.isEmpty
@@ -265,13 +269,16 @@ class Searcher {
     final known = _placeMemo[text];
     if (known != null) return known;
     final address = addressIn(text);
-    final addressCities = address.isEmpty ? const <String>[] : citiesInText(address);
+    final addressCities =
+        address.isEmpty ? const <String>[] : citiesInText(address);
     final links = mapsLinksIn(text);
     MapsInfo? map;
     for (final link in links) {
       if (!link.hasCity) continue;
       // A pin is the more precise statement; a name-only link is next.
-      if (map == null || (link.hasCoordinates && !map.hasCoordinates)) map = link;
+      if (map == null || (link.hasCoordinates && !map.hasCoordinates)) {
+        map = link;
+      }
     }
     final landline = phonesIn(text).where((p) => p.hasCity).toList()
       ..sort((a, b) {
@@ -452,7 +459,9 @@ class Searcher {
 
   static String _clip(String value, int max) {
     final v = value.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return v.runes.length <= max ? v : '${String.fromCharCodes(v.runes.take(max))}…';
+    return v.runes.length <= max
+        ? v
+        : '${String.fromCharCodes(v.runes.take(max))}…';
   }
 
   /// What is written to the archive for one row: product, price, place and the
@@ -504,9 +513,10 @@ class Searcher {
         final j = rows[i].toJson();
         j['details'] = <String, String>{
           ...rows[i].details,
-          'هشدار قیمت': 'فاصلهٔ زیاد با میانهٔ ${members.length} ردیف هم‌گروه در همین خواندن '
-              '(${ratio >= 4 ? 'حدود ${ratio.round()} برابر' : 'کمتر از یک‌چهارم'})؛ '
-              'احتمال افتادن/اضافه‌شدن رقم — نیازمند بازبینی',
+          'هشدار قیمت':
+              'فاصلهٔ زیاد با میانهٔ ${members.length} ردیف هم‌گروه در همین خواندن '
+                  '(${ratio >= 4 ? 'حدود ${ratio.round()} برابر' : 'کمتر از یک‌چهارم'})؛ '
+                  'احتمال افتادن/اضافه‌شدن رقم — نیازمند بازبینی',
         };
         final status = rows[i].status;
         j['status'] = status.contains('نیازمند بازبینی')
@@ -565,7 +575,8 @@ class Searcher {
   /// When an image yields no storable row this is the answer to "what did you
   /// see?": the product family the post names, the city its landline proves, the
   /// state of its map link, and whether any amount was legible at all.
-  static Map<String, String> imageEvidence(String text, {List<Quote> rows = const []}) {
+  static Map<String, String> imageEvidence(String text,
+      {List<Quote> rows = const []}) {
     final out = <String, String>{};
     final family = ProductText.category(text);
     if (family.isNotEmpty) out['خانواده محصول'] = family;
@@ -661,19 +672,19 @@ class Searcher {
     final product = ProductFacts.of(q).family;
     final hasProduct =
         product.isNotEmpty || ProductText.category(q.title).isNotEmpty;
-    final hasPrice = q.amount != null && q.amount! > 0;
+    final hasPrice = q.hasUsableOfferPrice;
     // A source that announces an amount without stating its currency is kept:
     // the amount is the source's own text (`hasTextAmount`), it is displayed as
     // announced, and the missing currency is recorded as a caveat. What is *not*
     // kept is a sentence with no product in it.
     final announced = q.hasUsableTextAmount;
     final manual = q.details['ورودی دستی'] == 'بله';
-    if (!hasProduct) return manual && keepManualFallback;
-    if (manual && keepManualFallback) return true;
+    if (!hasProduct) return manual && keepManualFallback && q.isEligibleOffer;
+    if (manual && keepManualFallback) return q.isEligibleOffer;
     // A product line with no amount at all («تماس بگیرید», a caption, a
     // greeting that names a product) is a sentence, not an offer: the archive
     // holds products with their announced price, nothing else.
-    return hasPrice || announced;
+    return (hasPrice || announced) && q.hasUsableOfferMeasure;
   }
 
   /// Which of two copies of the same offer is the one to keep.
@@ -719,8 +730,21 @@ class Searcher {
   /// The order the app shows steel products in, so a refresh never reshuffles
   /// the list just because a family's name sorts differently in Persian.
   static const familyOrder = [
-    'میلگرد', 'تیرآهن', 'نبشی', 'ناودانی', 'ورق', 'لوله', 'پروفیل', 'قوطی',
-    'تسمه', 'سپری', 'توری', 'مفتول', 'بولت', 'شمش', 'کلاف'
+    'میلگرد',
+    'تیرآهن',
+    'نبشی',
+    'ناودانی',
+    'ورق',
+    'لوله',
+    'پروفیل',
+    'قوطی',
+    'تسمه',
+    'سپری',
+    'توری',
+    'مفتول',
+    'بولت',
+    'شمش',
+    'کلاف'
   ];
 
   static int _familyRank(String family) {
@@ -751,7 +775,9 @@ class Searcher {
     final out = <String, int>{};
     for (final q in rows) {
       final family = ProductFacts.of(q).family;
-      final key = family.isEmpty ? (q.category.isEmpty ? 'نامشخص' : q.category) : family;
+      final key = family.isEmpty
+          ? (q.category.isEmpty ? 'نامشخص' : q.category)
+          : family;
       out[key] = (out[key] ?? 0) + 1;
     }
     final keys = out.keys.toList()..sort();
@@ -778,18 +804,13 @@ class Searcher {
         .replaceAll(RegExp(r'[ ]{2,}'), ' ');
     // Truncated digits of a price are the most common OCR loss: put the
     // thousands separators back where the source used them.
-    s = s.replaceAllMapped(
-        RegExp(r'\b(\d{1,3}(?:[ \u00a0]\d{3})+)\b'),
+    s = s.replaceAllMapped(RegExp(r'\b(\d{1,3}(?:[ \u00a0]\d{3})+)\b'),
         (m) => m[1]!.replaceAll(RegExp(r'[ \u00a0]'), ','));
     // Only between two digits, so a product name is never rewritten.
-    s = s.replaceAllMapped(
-        RegExp(r'(?<=\d)[oO](?=\d)'), (_) => '0');
+    s = s.replaceAllMapped(RegExp(r'(?<=\d)[oO](?=\d)'), (_) => '0');
     s = s.replaceAllMapped(RegExp(r'(?<=\d)[lI](?=\d)'), (_) => '1');
-    final lines = s
-        .split('\n')
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
-        .toList();
+    final lines =
+        s.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
     // A chat bubble wraps a long link: `https://maps.app.goo.gl` on one line and
     // `/KyKq5e2b7vr…` on the next. Without joining them the link is lost.
     for (var i = 0; i < lines.length - 1; i++) {

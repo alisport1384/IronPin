@@ -16,7 +16,7 @@ void main() {
     sqfliteFfiInit();
   });
   test(
-      'refresh automatically analyzes, stores and searches real channel sheet text without any manual UI',
+      'refresh rejects channel offers with price but no known unit or explicit measure',
       () async {
     final raw =
         File('test/fixtures/hayper_sheets_observed.html').readAsStringSync();
@@ -30,21 +30,11 @@ void main() {
       c.enabled = {'telegram-hayperahan'};
       await c.setDiscoveryDays(0);
       await c.refresh();
-      expect(c.quotes.where((q) => q.hasTextAmount).length,
-          greaterThanOrEqualTo(16));
-      expect(c.quotes.every((q) => q.details['ورودی دستی'] != 'بله'), true);
-      // This fixture is older than the default one-month window, so the window
-      // is widened here: the assertion is about the search, not about the date.
-      c.filter
-        ..query = 'ورق 3'
-        ..recentWeek = false
-        ..windowDays = 0;
-      expect(c.filtered.length, 3);
-      expect(c.filtered.every((q) => q.sellerCity == 'مشهد'), true);
-      c.filter.recentWeek = true;
-      expect(c.filtered, isEmpty);
-      final persisted = await store.latest();
-      expect(persisted.length, c.quotes.length);
+      expect(c.quotes, isEmpty);
+      expect(await store.latest(), isEmpty);
+      // The source publishes numeric prices and sheet dimensions, but does not
+      // state a sale unit, branch weight or count. Price magnitude and sheet
+      // dimensions alone must not invent that missing basis.
     } finally {
       c.dispose();
       await store.close();
@@ -118,13 +108,16 @@ void main() {
     final gate = Completer<void>(), visible = Completer<void>();
     final store = await MarketStore.open(
         dbPath: inMemoryDatabasePath, factory: databaseFactoryFfi);
+    const validPricedMessage = '''
+<div class="tgme_widget_message" data-post="sample/1">
+  <div class="tgme_widget_message_text">ورق سیاه 3 میل قیمت 185,000 تومان هر کیلو</div>
+  <time datetime="2026-11-05T03:51:26+00:00"></time>
+</div>
+''';
     final c = MarketController(store,
         client: SourceClient(client: MockClient((request) async {
       if (request.url.toString().contains('khabazzade')) await gate.future;
-      return http.Response(
-          File('test/fixtures/${request.url.toString().contains('khabazzade') ? 'khabazzade_observed' : 'ghanbari_sheets_observed'}.html')
-              .readAsStringSync(),
-          200,
+      return http.Response(validPricedMessage, 200,
           headers: {'content-type': 'text/html; charset=utf-8'});
     })));
     c.enabled = {'telegram-ghanbari', 'telegram-khabazzade'};
@@ -147,7 +140,8 @@ void main() {
         ..query = 'ورق3 مشهد'
         ..recentWeek = false
         ..windowDays = 0;
-      expect(c.filtered.length, 3);
+      expect(c.filtered.length, 1);
+      expect(c.filtered.single.isEligibleOffer, isTrue);
       expect((await store.latest()).isNotEmpty, true);
     } finally {
       gate.complete();

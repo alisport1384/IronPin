@@ -58,8 +58,11 @@ final _publicPostPath = RegExp(r'/[A-Za-z0-9_]+/\d+/?$');
 final _plainNumber = RegExp(r'^\d+(?:\.\d+)?$');
 final _boltKindWords = RegExp('مکانیکی|شیمیایی');
 
-String _norm(String s) =>
-    latin(s).toLowerCase().trim().replaceAll(_normSpace, ' ').replaceAll('×', 'x');
+String _norm(String s) => latin(s)
+    .toLowerCase()
+    .trim()
+    .replaceAll(_normSpace, ' ')
+    .replaceAll('×', 'x');
 
 /// Conservative identity: different titles or missing brands are not guessed
 /// to denote the same product. Office/loading city does not restrict sellers.
@@ -139,14 +142,13 @@ String? resolvedRowBasis(Map<String, Object?> prices, String unit) {
   if (prices['piece'] is num) return 'piece';
   return null;
 }
-String? rangeGroupKey(Quote q,
-    {ProductFacts? facts, String? productKey}) {
+
+String? rangeGroupKey(Quote q, {ProductFacts? facts, String? productKey}) {
   final product = productKey ?? exactProductKey(q, facts: facts);
   return product == null ? null : jsonEncode([product, rangeBasis(q)]);
 }
 
-String announcementKey(Quote q,
-    {ProductFacts? facts, String? productKey}) {
+String announcementKey(Quote q, {ProductFacts? facts, String? productKey}) {
   final uri = Uri.tryParse(q.sourceUrl);
   final post = uri != null && _publicPostPath.hasMatch(uri.path);
   // Edited versions of one public message are ONE announcement; newest wins.
@@ -282,10 +284,20 @@ class RangeReport {
 /// All real announcements, not one vote per seller. Fetch/metadata changes
 /// never add weight. Only dated, comparable, explicit currencies enter money.
 RangeReport calculateRanges(Iterable<Quote> quotes, DateTime now) {
-  final all = quotes.toList();
+  final all = <Quote>[];
+  var incomplete = 0;
+  for (final q in quotes) {
+    if (q.isEligibleOffer) {
+      all.add(q);
+    } else {
+      incomplete++;
+    }
+  }
   final unique = <String, Quote>{};
   final catalogue = <String, Quote>{};
-  final excluded = <String, int>{};
+  final excluded = <String, int>{
+    if (incomplete > 0) 'بدون قیمت، وزن یا واحد معتبر': incomplete,
+  };
   final since = now.toUtc().subtract(const Duration(hours: 48));
   void reject(String why) =>
       excluded.update(why, (n) => n + 1, ifAbsent: () => 1);
@@ -364,13 +376,17 @@ ProductRangeResult calculateProductRange(Map<String, Object> input) {
       now = input['now'] as DateTime;
   // The window is the user's own selection (the capture window by default);
   // 48 hours stays the default for callers that do not choose one.
-  final window = Duration(
-      milliseconds: input['windowMs'] as int? ?? 48 * 3600 * 1000);
+  final window =
+      Duration(milliseconds: input['windowMs'] as int? ?? 48 * 3600 * 1000);
   final quotes = input['quotes'] as List<Quote>;
   final unique = <String, Quote>{}, excluded = <String, int>{};
   void reject(String reason) =>
       excluded.update(reason, (n) => n + 1, ifAbsent: () => 1);
   for (final q in quotes) {
+    if (!q.isEligibleOffer) {
+      reject('بدون قیمت، وزن یا واحد معتبر');
+      continue;
+    }
     if (!cityMatches(q, query.city)) continue;
     final facts = ProductFacts.of(q);
     if ((facts.family.isEmpty ? 'سایر' : facts.family) != query.family ||
@@ -379,7 +395,8 @@ ProductRangeResult calculateProductRange(Map<String, Object> input) {
       reject('تاریخ اعلام نامعلوم');
       continue;
     }
-    if (q.marketAt!.isAfter(now) || q.marketAt!.isBefore(now.subtract(window))) {
+    if (q.marketAt!.isAfter(now) ||
+        q.marketAt!.isBefore(now.subtract(window))) {
       reject('خارج از بازه زمانی انتخاب‌شده');
       continue;
     }
@@ -391,8 +408,8 @@ ProductRangeResult calculateProductRange(Map<String, Object> input) {
   // Every claim of this product must at least be convertible to the same
   // unit: a kilogram price and a ton price that disagree a thousand-fold
   // cannot both be true, and neither may be printed as «میانگین».
-  final agreedMiddle =
-      agreedKgMiddle([for (final q in announcements) toman(q.priceFor('kg'), q.currency)]);
+  final agreedMiddle = agreedKgMiddle(
+      [for (final q in announcements) toman(q.priceFor('kg'), q.currency)]);
   final grouped = <String, List<Quote>>{};
   for (final q in announcements) {
     // A user-chosen unit wins; otherwise the row's own unit, then the unit its
@@ -405,7 +422,8 @@ ProductRangeResult calculateProductRange(Map<String, Object> input) {
     // A row whose basis cannot be identified is not a candidate for comparison:
     // it stays in the announcements, excluded, with a reason that says so.
     if (basis == unpricedBasis) {
-      reject('واحد قیمت در منبع مشخص نیست؛ مبلغ دیده می‌شود ولی در میانگین نیست');
+      reject(
+          'واحد قیمت در منبع مشخص نیست؛ مبلغ دیده می‌شود ولی در میانگین نیست');
       continue;
     }
     if (!productFields.containsKey(query.family) ||

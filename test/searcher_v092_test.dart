@@ -117,14 +117,23 @@ void main() {
     });
 
     test('Neshan, Balad and Waze links carry coordinates too', () {
-      expect(parseMapsUrl('https://nshn.ir/?lat=35.7077402&lng=51.1828453').hasCoordinates, true);
       expect(
-          parseMapsUrl('https://balad.ir/location?latitude=29.61&longitude=52.53&zoom=17').city,
+          parseMapsUrl('https://nshn.ir/?lat=35.7077402&lng=51.1828453')
+              .hasCoordinates,
+          true);
+      expect(
+          parseMapsUrl(
+                  'https://balad.ir/location?latitude=29.61&longitude=52.53&zoom=17')
+              .city,
           'شیراز');
-      expect(parseMapsUrl('https://waze.com/ul?ll=38.08,46.29&z=10').city, 'تبریز');
+      expect(parseMapsUrl('https://waze.com/ul?ll=38.08,46.29&z=10').city,
+          'تبریز');
       expect(isShortMapsUrl('https://nshn.ir/abc_def123'), true);
       expect(isShortMapsUrl('https://nshn.ir/?lat=35.7&lng=51.1'), false);
-      expect(mapsLinksIn('لوکیشن: https://nshn.ir/?lat=35.7077402&lng=51.1828453').length, 1);
+      expect(
+          mapsLinksIn('لوکیشن: https://nshn.ir/?lat=35.7077402&lng=51.1828453')
+              .length,
+          1);
     });
   });
 
@@ -139,7 +148,8 @@ https://www.google.com/maps?q=35.5522,51.2350''');
       final q = found.quotes.first;
       expect(q.sellerCity, 'اسلامشهر');
       expect(q.details['مبنای شهر'], 'مختصات لینک نقشه');
-      expect(q.details['مقایسه شواهد شهر'], contains('هم‌خوان در سطح استان تهران'));
+      expect(q.details['مقایسه شواهد شهر'],
+          contains('هم‌خوان در سطح استان تهران'));
       expect(q.details.containsKey('تعارض شهر'), false);
       expect(q.details['استان'], 'تهران');
     });
@@ -200,6 +210,19 @@ https://maps.app.goo.gl/AbCdEf123456''');
       expect(Searcher.process(rows, now: now, windowDays: 30).quotes, isEmpty);
     });
 
+    test('a price without a known unit or explicit measure is rejected', () {
+      final rows = post('میلگرد 16 A3 قیمت 42,300 تومان');
+      expect(Searcher.process(rows, now: now, windowDays: 30).quotes, isEmpty);
+    });
+
+    test('explicit per-piece basis is accepted without branch-weight data', () {
+      final rows = post('میلگرد 16 A3 قیمت 42,300 تومان هر شاخه');
+      final result = Searcher.process(rows, now: now, windowDays: 30);
+      expect(result.quotes, hasLength(1));
+      expect(result.quotes.single.unit, 'piece');
+      expect(result.quotes.single.isEligibleOffer, isTrue);
+    });
+
     test('a price ten times its group is flagged, not removed', () {
       final rows = post('''
 قیمت میلگرد
@@ -219,10 +242,11 @@ https://maps.app.goo.gl/AbCdEf123456''');
   test('a long list is really decided on a second isolate', () async {
     final rows = [
       for (var i = 0; i < 40; i++)
-        ...post('میلگرد ${10 + (i % 8) * 2} A3 قیمت ${42000 + i * 10} تومان هر کیلو\nتلفن: 021-91323000')
+        ...post(
+            'میلگرد ${10 + (i % 8) * 2} A3 قیمت ${42000 + i * 10} تومان هر کیلو\nتلفن: 021-91323000')
     ];
-    final found = await Searcher.processInBackground(rows,
-        now: now, windowDays: 30);
+    final found =
+        await Searcher.processInBackground(rows, now: now, windowDays: 30);
     expect(found.quotes, isNotEmpty);
     expect(found.quotes.first.sellerCity, 'تهران');
     final same = Searcher.process(rows, now: now, windowDays: 30);
@@ -234,9 +258,9 @@ https://maps.app.goo.gl/AbCdEf123456''');
       final caption = post('''
 لیست قیمت امروز
 تلفن: ۹۱۳۲۳۰۰۰-۰۲۱
-https://www.google.com/maps?q=35.5522,51.2350''', photo: 'https://cdn/list.jpg');
-      final batch = await readPostPhotos(
-          caption,
+https://www.google.com/maps?q=35.5522,51.2350''',
+          photo: 'https://cdn/list.jpg');
+      final batch = await readPostPhotos(caption,
           scanner(PassesOcr('میلگرد آجدار 16 A3\n42,300 تومان هر کیلو')));
       final found = Searcher.process(batch.rows, now: now, windowDays: 30);
       final priced = found.quotes.where((q) => q.amount == 42300).toList();

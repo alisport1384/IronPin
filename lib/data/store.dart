@@ -202,53 +202,41 @@ class MarketStore {
   /// while preserving schema version 8 and automatic invalidation on direct SQL
   /// updates/deletes.
   static Future<void> _ensureAuxSchema(Database db) async {
-    await db.execute(
-        'CREATE TABLE IF NOT EXISTS range_latest_map ('
+    await db.execute('CREATE TABLE IF NOT EXISTS range_latest_map ('
         'id TEXT PRIMARY KEY, payload_hash TEXT NOT NULL)');
-    await db.execute(
-        'CREATE TABLE IF NOT EXISTS range_history_map ('
+    await db.execute('CREATE TABLE IF NOT EXISTS range_history_map ('
         'seq INTEGER PRIMARY KEY, payload_hash TEXT NOT NULL)');
-    await db.execute(
-        'CREATE TABLE IF NOT EXISTS cache_state ('
+    await db.execute('CREATE TABLE IF NOT EXISTS cache_state ('
         'id INTEGER PRIMARY KEY CHECK(id=1), '
         'latest_ver INTEGER NOT NULL DEFAULT 1, '
         'history_ver INTEGER NOT NULL DEFAULT 1)');
     await db.execute(
         'INSERT OR IGNORE INTO cache_state(id, latest_ver, history_ver) VALUES(1, 1, 1)');
-    await db.execute(
-        'CREATE TRIGGER IF NOT EXISTS range_latest_payload_upd '
+    await db.execute('CREATE TRIGGER IF NOT EXISTS range_latest_payload_upd '
         'AFTER UPDATE OF payload ON latest '
         'BEGIN DELETE FROM range_latest_map WHERE id = OLD.id; END');
-    await db.execute(
-        'CREATE TRIGGER IF NOT EXISTS range_latest_del '
+    await db.execute('CREATE TRIGGER IF NOT EXISTS range_latest_del '
         'AFTER DELETE ON latest '
         'BEGIN DELETE FROM range_latest_map WHERE id = OLD.id; END');
-    await db.execute(
-        'CREATE TRIGGER IF NOT EXISTS range_history_del '
+    await db.execute('CREATE TRIGGER IF NOT EXISTS range_history_del '
         'AFTER DELETE ON history '
         'BEGIN DELETE FROM range_history_map WHERE seq = OLD.seq; END');
-    await db.execute(
-        'CREATE TRIGGER IF NOT EXISTS cache_latest_ins '
+    await db.execute('CREATE TRIGGER IF NOT EXISTS cache_latest_ins '
         'AFTER INSERT ON latest '
         'BEGIN UPDATE cache_state SET latest_ver = latest_ver + 1 WHERE id = 1; END');
-    await db.execute(
-        'CREATE TRIGGER IF NOT EXISTS cache_latest_upd '
+    await db.execute('CREATE TRIGGER IF NOT EXISTS cache_latest_upd '
         'AFTER UPDATE ON latest '
         'BEGIN UPDATE cache_state SET latest_ver = latest_ver + 1 WHERE id = 1; END');
-    await db.execute(
-        'CREATE TRIGGER IF NOT EXISTS cache_latest_del '
+    await db.execute('CREATE TRIGGER IF NOT EXISTS cache_latest_del '
         'AFTER DELETE ON latest '
         'BEGIN UPDATE cache_state SET latest_ver = latest_ver + 1 WHERE id = 1; END');
-    await db.execute(
-        'CREATE TRIGGER IF NOT EXISTS cache_history_ins '
+    await db.execute('CREATE TRIGGER IF NOT EXISTS cache_history_ins '
         'AFTER INSERT ON history '
         'BEGIN UPDATE cache_state SET history_ver = history_ver + 1 WHERE id = 1; END');
-    await db.execute(
-        'CREATE TRIGGER IF NOT EXISTS cache_history_upd '
+    await db.execute('CREATE TRIGGER IF NOT EXISTS cache_history_upd '
         'AFTER UPDATE ON history '
         'BEGIN UPDATE cache_state SET history_ver = history_ver + 1 WHERE id = 1; END');
-    await db.execute(
-        'CREATE TRIGGER IF NOT EXISTS cache_history_del '
+    await db.execute('CREATE TRIGGER IF NOT EXISTS cache_history_del '
         'AFTER DELETE ON history '
         'BEGIN UPDATE cache_state SET history_ver = history_ver + 1 WHERE id = 1; END');
     await db.execute(
@@ -260,8 +248,8 @@ class MarketStore {
   }
 
   Future<(int latestVer, int historyVer)> _cacheVersions() async {
-    final rows = await db.rawQuery(
-        'SELECT latest_ver, history_ver FROM cache_state WHERE id=1');
+    final rows = await db
+        .rawQuery('SELECT latest_ver, history_ver FROM cache_state WHERE id=1');
     if (rows.isEmpty) return (0, 0);
     final row = rows.first;
     return (
@@ -293,7 +281,9 @@ class MarketStore {
       final versions = await _cacheVersions();
       cacheToken = _latestToken(versions.$1);
       final cached = await FastArchiveCache.readLatest(path, cacheToken);
-      if (cached != null) return cached;
+      if (cached != null) {
+        return cached.where((q) => q.isEligibleOffer).toList(growable: false);
+      }
     }
 
     final payloads = await db.transaction((tx) async {
@@ -318,9 +308,11 @@ class MarketStore {
     if (payloads.isEmpty) {
       return <Quote>[];
     }
-    final quotes = payloads.length <= 200
+    final decoded = payloads.length <= 200
         ? _decodeQuotes(payloads)
         : await compute(_decodeQuotes, payloads);
+    final quotes =
+        decoded.where((q) => q.isEligibleOffer).toList(growable: false);
     if (endpoint == null &&
         path != null &&
         cacheToken != null &&
@@ -341,8 +333,10 @@ class MarketStore {
         whereArgs: since == null ? [id] : [id, since.toUtc().toIso8601String()],
         orderBy: 'captured_at DESC, seq DESC',
         limit: limit);
-    final result = await compute(_decodeQuotes,
+    final decoded = await compute(_decodeQuotes,
         rows.reversed.map((r) => r['payload'] as String).toList());
+    final result =
+        decoded.where((q) => q.isEligibleOffer).toList(growable: false);
     await AppLogger.instance
         .record('chart', 'history_read', {'points': result.length});
     return result;
@@ -355,6 +349,29 @@ class MarketStore {
     }
     if (quotes.any((q) => q.endpoint != endpoint)) {
       throw ArgumentError('Endpoint mismatch');
+    }
+    final accepted = quotes.where((q) => q.isEligibleOffer).toList();
+    if (accepted.isEmpty) {
+      final now = DateTime.now().toUtc().toIso8601String();
+      await db.transaction((tx) async {
+        if (replaceMissing) {
+          await tx.update('latest', {'active': 0},
+              where: 'endpoint=?', whereArgs: [endpoint]);
+        }
+        await tx.insert(
+            'sync',
+            {
+              'endpoint': endpoint,
+              'attempted_at': now,
+              'success_at': now,
+              'message':
+                  'داده دریافت شد، اما هیچ پیشنهاد دارای قیمت و وزن/واحد معتبر نبود'
+            },
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      });
+      await AppLogger.instance.record('source', 'snapshot_filtered',
+          {'endpoint': endpoint, 'received': quotes.length, 'accepted': 0});
+      return;
     }
     final changedProducts = <Map<String, Object?>>[];
     var changedCount = 0;
@@ -371,15 +388,15 @@ class MarketStore {
       final previous = await tx.rawQuery(
           'SELECT l.id,(SELECT h.signature FROM history h WHERE h.id=l.id ORDER BY h.captured_at DESC,h.seq DESC LIMIT 1) AS signature FROM latest l WHERE l.endpoint=?',
           [endpoint]);
-      final plan = (quotes.length <= 64 && current.length <= 64)
+      final plan = (accepted.length <= 64 && current.length <= 64)
           ? _snapshotPlan(
-              {'quotes': quotes, 'current': current, 'previous': previous})
+              {'quotes': accepted, 'current': current, 'previous': previous})
           : await compute(_snapshotPlan,
-              {'quotes': quotes, 'current': current, 'previous': previous});
+              {'quotes': accepted, 'current': current, 'previous': previous});
       final hasChanges = plan.any((item) => item['changed'] == true);
       final maxSeqBefore = hasChanges
-          ? (Sqflite.firstIntValue(
-                  await tx.rawQuery('SELECT COALESCE(MAX(seq), 0) FROM history')) ??
+          ? (Sqflite.firstIntValue(await tx
+                  .rawQuery('SELECT COALESCE(MAX(seq), 0) FROM history')) ??
               0)
           : 0;
       final batch = tx.batch();
@@ -395,17 +412,10 @@ class MarketStore {
         } else {
           final id = item['id'] as String;
           final payload = item['payload'] as String;
-          final hash =
-              (item['hash'] as String?) ?? payloadFingerprint(payload);
+          final hash = (item['hash'] as String?) ?? payloadFingerprint(payload);
           writtenLatestHashes[id] = hash;
-          batch.insert(
-              'latest',
-              {
-                'id': id,
-                'endpoint': endpoint,
-                'payload': payload,
-                'active': 1
-              },
+          batch.insert('latest',
+              {'id': id, 'endpoint': endpoint, 'payload': payload, 'active': 1},
               conflictAlgorithm: ConflictAlgorithm.replace);
           if (item['changed'] == true) {
             changedCount++;
@@ -479,12 +489,16 @@ class MarketStore {
             'attempted_at': now,
             'success_at': now,
             'message':
-                '${quotes.length} ردیف دریافت شد${replaceMissing ? '' : '؛ ادغام افزایشی؛ ردیف‌های قبلی حفظ شدند'}'
+                '${accepted.length} پیشنهاد معتبر از ${quotes.length} ردیف دریافت شد${replaceMissing ? '' : '؛ ادغام افزایشی؛ ردیف‌های قبلی حفظ شدند'}'
           },
           conflictAlgorithm: ConflictAlgorithm.replace);
     });
-    await AppLogger.instance.record('source', 'snapshot_saved',
-        {'endpoint': endpoint, 'rows': quotes.length, 'changed': changedCount});
+    await AppLogger.instance.record('source', 'snapshot_saved', {
+      'endpoint': endpoint,
+      'received': quotes.length,
+      'accepted': accepted.length,
+      'changed': changedCount
+    });
     if (changedCount > 0) {
       await AppLogger.instance.record('product', 'snapshot_changes', {
         'endpoint': endpoint,
@@ -615,17 +629,17 @@ class MarketStore {
               [RowFacts.derive])) ??
           1;
       if (hasStaleIndex == 0) {
-        final unmappedLatest = Sqflite.firstIntValue(await tx.rawQuery(
-                'SELECT EXISTS(SELECT 1 FROM latest l '
-                'LEFT JOIN range_latest_map m ON m.id=l.id '
-                'LEFT JOIN range_index r ON r.payload=m.payload_hash '
-                'WHERE m.payload_hash IS NULL OR r.payload IS NULL)')) ??
+        final unmappedLatest = Sqflite.firstIntValue(
+                await tx.rawQuery('SELECT EXISTS(SELECT 1 FROM latest l '
+                    'LEFT JOIN range_latest_map m ON m.id=l.id '
+                    'LEFT JOIN range_index r ON r.payload=m.payload_hash '
+                    'WHERE m.payload_hash IS NULL OR r.payload IS NULL)')) ??
             1;
-        final unmappedHistory = Sqflite.firstIntValue(await tx.rawQuery(
-                'SELECT EXISTS(SELECT 1 FROM history h '
-                'LEFT JOIN range_history_map m ON m.seq=h.seq '
-                'LEFT JOIN range_index r ON r.payload=m.payload_hash '
-                'WHERE m.payload_hash IS NULL OR r.payload IS NULL)')) ??
+        final unmappedHistory = Sqflite.firstIntValue(
+                await tx.rawQuery('SELECT EXISTS(SELECT 1 FROM history h '
+                    'LEFT JOIN range_history_map m ON m.seq=h.seq '
+                    'LEFT JOIN range_index r ON r.payload=m.payload_hash '
+                    'WHERE m.payload_hash IS NULL OR r.payload IS NULL)')) ??
             1;
         if (unmappedLatest == 0 && unmappedHistory == 0) {
           final rawFastRows = await tx.rawQuery(
@@ -649,8 +663,8 @@ class MarketStore {
           // just like the temp-table path, halving memory in RangeSession and
           // RangeWorker on 100k-200k archives.
           final byPayload = <String, Map<String, Object?>>{};
-          final fastRows = List<Map<String, Object?>>.generate(
-              rawFastRows.length, (i) {
+          final fastRows =
+              List<Map<String, Object?>>.generate(rawFastRows.length, (i) {
             final row = rawFastRows[i];
             final payload = row['payload'] as String?;
             if (payload == null) return row;
@@ -755,8 +769,7 @@ class MarketStore {
 
           if (payloads.isNotEmpty) {
             await _indexPayloads(tx, [
-              for (final e in payloads.entries)
-                (payload: e.value, hash: e.key)
+              for (final e in payloads.entries) (payload: e.value, hash: e.key)
             ]);
           }
 
@@ -774,8 +787,8 @@ class MarketStore {
           for (final chunk in _chunks(histEntries, _indexChunk)) {
             final b = tx.batch();
             for (final e in chunk) {
-              b.insert('range_history_map',
-                  {'seq': e.key, 'payload_hash': e.value},
+              b.insert(
+                  'range_history_map', {'seq': e.key, 'payload_hash': e.value},
                   conflictAlgorithm: ConflictAlgorithm.replace);
             }
             await b.commit(noResult: true);
@@ -924,7 +937,10 @@ class MarketStore {
       {Duration lease = refreshLockLease}) async {
     final renewed = await db.update(
         'refresh_lock',
-        {'expires_at': DateTime.now().millisecondsSinceEpoch + lease.inMilliseconds},
+        {
+          'expires_at':
+              DateTime.now().millisecondsSinceEpoch + lease.inMilliseconds
+        },
         where: 'id=1 AND owner=?',
         whereArgs: [owner]);
     return renewed == 1;
@@ -936,7 +952,8 @@ class MarketStore {
     final rows = await db.query('refresh_lock',
         columns: ['expires_at'], where: 'id=1', limit: 1);
     if (rows.isEmpty) return null;
-    final at = DateTime.fromMillisecondsSinceEpoch(rows.first['expires_at'] as int);
+    final at =
+        DateTime.fromMillisecondsSinceEpoch(rows.first['expires_at'] as int);
     return at.isAfter(DateTime.now()) ? at : null;
   }
 
@@ -1007,6 +1024,7 @@ class MarketStore {
       await b.commit(noResult: true);
     });
   }
+
   // Calendar-month decision. No implicit deletion and no deletion of latest/settings.
   Future<bool> retentionDue(DateTime now) async =>
       await setting('retentionMonth') != retentionMonth(now);
@@ -1049,8 +1067,7 @@ class MarketStore {
   /// still selectable in the prices/range tabs). This, not the active subset,
   /// is what the header calls «ردیف ذخیره‌شده».
   Future<int> latestCount() async =>
-      Sqflite.firstIntValue(
-          await db.rawQuery('SELECT COUNT(*) FROM latest')) ??
+      Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM latest')) ??
       0;
 
   Future<int> historyCount() async =>

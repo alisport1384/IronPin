@@ -54,6 +54,34 @@ void main() {
     expect(visible!.map((q) => q.id), ['tehran']);
   });
 
+  test('seller city filter does not confuse a dispatch city with source city',
+      () async {
+    final row = Quote(
+      id: 'seller-mashhad-loading-shiraz',
+      endpoint: 'shop',
+      seller: 'فروشنده مشهد',
+      sellerCity: 'مشهد',
+      loading: 'شیراز',
+      loadingCity: 'شیراز',
+      title: 'ناودانی 14',
+      category: 'ناودانی',
+      unit: 'kg',
+      fetchedAt: DateTime.utc(2026, 12, 12),
+      sourceUrl: '',
+      amount: 50000,
+      details: const {'شهر بارگیری': 'شیراز', 'شهر': 'تهران'},
+    );
+
+    expect(SourceField.city.read(row), 'مشهد');
+    expect(SourceField.location.read(row), 'شیراز');
+    final sellerCityRows = await filterSourceRows(
+        [row], {SourceField.city: 'مشهد'}, '', () => false);
+    final loadingCityRows = await filterSourceRows(
+        [row], {SourceField.city: 'شیراز'}, '', () => false);
+    expect(sellerCityRows!.map((q) => q.id), [row.id]);
+    expect(loadingCityRows, isEmpty);
+  });
+
   test('all-source view keeps sources grouped in first-seen source order',
       () async {
     final input = [

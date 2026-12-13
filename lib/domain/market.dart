@@ -218,8 +218,7 @@ String parseUnit(String v) {
   if (s == 'متر') return 'm';
   if (s == 'تن') return 'ton';
   if (s.contains('برگ') ||
-      RegExp(r'^(?:هر\s+|یک\s+|تک\s+)?(?:ورق|شیت|sheet)$',
-              caseSensitive: false)
+      RegExp(r'^(?:هر\s+|یک\s+|تک\s+)?(?:ورق|شیت|sheet)$', caseSensitive: false)
           .hasMatch(s)) {
     return 'sheet';
   }
@@ -235,8 +234,9 @@ final _sizeInTitle =
     RegExp(r'(?:میلگرد|تیرآهن|ناودانی|نبشی)(?:\s+سایز)?\s*(\d+(?:\.\d+)?)');
 final _dimensionsInTitle =
     RegExp(r'\d+(?:\.\d+)?\s*[*×x]\s*\d+(?:\.\d+)?', caseSensitive: false);
-final _gradeInTitle =
-    RegExp(r'\b(?:A[1-4]|ST(?:37|52)|CK45|MO40|IPE|HEA|HEB)\b', caseSensitive: false);
+final _gradeInTitle = RegExp(
+    r'\b(?:A[1-4]|ST(?:37|52)|CK45|MO40|IPE|HEA|HEB)\b',
+    caseSensitive: false);
 
 String materialOf(String s) {
   if (s.contains('استیل')) return 'استنلس استیل';
@@ -362,6 +362,7 @@ class Quote {
     if (fromDetails.isNotEmpty) return fromDetails;
     return _gradeInTitle.firstMatch(latin(title))?[0] ?? '';
   }
+
   late final String searchText =
       latin('$title $brand $seller $details').toLowerCase();
   String get specificationLabel => [
@@ -456,6 +457,42 @@ class Quote {
   bool get hasUsableTextAmount =>
       isUsableTextAmount(details['مبلغ استخراج‌شده'] ?? '');
 
+  /// A complete offer must state a positive price and a usable unit or an
+  /// explicit physical measure. Unknown/missing units are not silently treated
+  /// as a per-kilogram or per-piece price.
+  bool get hasUsableOfferPrice =>
+      (amount != null && amount!.isFinite && amount! > 0) ||
+      hasUsableTextAmount ||
+      taxPairBaseTextAmount != null;
+
+  bool get hasUsableOfferMeasure =>
+      const {
+        'kg',
+        'ton',
+        'm',
+        'm2',
+        'piece',
+        'sheet',
+        'roll',
+        'کیلو',
+        'کیلوگرم',
+        'تن',
+        'متر',
+        'متر مربع',
+        'مترمربع',
+        'عدد',
+        'قطعه',
+        'شاخه',
+        'برگ',
+        'ورق',
+        'شیت',
+        'رول',
+      }.contains(ProductText.normalizeLower(unit)) ||
+      [pieceKg, lengthM, areaM2, kgm]
+          .any((value) => value != null && value.isFinite && value > 0);
+
+  bool get isEligibleOffer => hasUsableOfferPrice && hasUsableOfferMeasure;
+
   /// If a stored raw text amount holds a without-VAT / with-VAT pair (1.10x),
   /// returns the base (without-VAT) numeric amount so the user always sees a
   /// concrete price rather than a "multiple prices" placeholder.
@@ -474,6 +511,7 @@ class Quote {
     final ratio = hi / lo;
     return (ratio >= 1.088 && ratio <= 1.106) ? lo : null;
   }
+
   bool isFresh(DateTime now) =>
       announcedAt != null &&
       now.toUtc().difference(announcedAt!).inHours <= 30 &&
@@ -693,7 +731,7 @@ class MarketFilter {
           ? number(a) == number(b)
           : latin(a) == latin(b);
   bool matches(Quote q, DateTime now) {
-    if (ProductText.isNonMetal(q.title)) return false;
+    if (!q.isEligibleOffer || ProductText.isNonMetal(q.title)) return false;
     final price = q.tomanFor(basis);
     return (category.isEmpty || q.category == category) &&
         (material.isEmpty || q.material == material) &&
@@ -720,9 +758,7 @@ class MarketFilter {
         (!onlyFresh || q.isFresh(now)) &&
         (!recentWeek || q.isWithinWeek(now)) &&
         insideWindow(q, now, windowDays) &&
-        (includeUnpriced ||
-            price != null ||
-            q.hasUsableTextAmount) &&
+        (includeUnpriced || price != null || q.hasUsableTextAmount) &&
         (minPrice == null || (price != null && price >= minPrice!)) &&
         (maxPrice == null || (price != null && price <= maxPrice!));
   }
@@ -793,8 +829,7 @@ class MarketFilter {
       // the whole archive, and it is a concatenation of ten fields); the price
       // order inside a group is a price order regardless of which group it is,
       // so grouping is a single pass before the sort instead.
-      final group =
-          groups[indexOf[a]!].compareTo(groups[indexOf[b]!]);
+      final group = groups[indexOf[a]!].compareTo(groups[indexOf[b]!]);
       if (group != 0) return group;
       if (mashhadFirst) {
         final p = (a.sellerCity == 'مشهد' ? 0 : 1)

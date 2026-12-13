@@ -30,11 +30,8 @@ Future<Map<String, List<Quote>>?> indexSources(
     // The Sources tab is a price browser, not a catalog of unverifiable leads.
     // Require a real positive amount (or a valid text-extracted amount) before
     // product classification can add a row to the visible index.
-    final hasPrice =
-        (q.amount != null && q.amount!.isFinite && q.amount! > 0) ||
-            (q.taxPairBaseTextAmount != null && q.taxPairBaseTextAmount! > 0) ||
-            q.hasUsableTextAmount;
-    if (hasPrice && SourceCatalog.matchesProduct(q, product)) {
+    final hasPriceAndMeasure = q.isEligibleOffer;
+    if (hasPriceAndMeasure && SourceCatalog.matchesProduct(q, product)) {
       (groups[q.endpoint] ??= []).add(q);
     }
   }, cancelled);
@@ -76,19 +73,39 @@ enum SourceField {
         }
         return '';
       case SourceField.city:
-        final direct = SourceCatalog.evidence(q, const [
-          'شهر بارگیری',
-          'شهر محل تحویل',
-          'شهر فروشنده',
-          'شهرستان',
-          'استان',
-          'شهر'
-        ]);
-        if (direct.isNotEmpty) return _known(direct);
-        for (final value in [q.loadingCity, q.sellerCity]) {
-          final known = _known(value);
-          if (known.isNotEmpty) return known;
+        // This filter means the seller/source city, not the delivery or
+        // loading destination. Prefer the structured seller city even if
+        // arbitrary source details mention another city (e.g. a producer city).
+        final sellerCity = _known(q.sellerCity);
+        if (sellerCity.isNotEmpty) return sellerCity;
+        // Do not use SourceCatalog.evidence's broad `contains` matching here:
+        // a key such as «شهر بارگیری» also matches generic «شهر» and used to
+        // confuse a seller's city with its dispatch location.
+        for (final entry in q.details.entries) {
+          final key = ProductText.normalize(entry.key).toLowerCase();
+          final isDispatchLocation = const [
+            'بارگیری',
+            'تحویل',
+            'ارسال',
+            'محل تولید',
+            'محل بار',
+          ].any(key.contains);
+          if (isDispatchLocation) continue;
+          final isSellerCity = const [
+                'شهر فروشنده',
+                'شهر دفتر',
+                'شهر شرکت',
+                'شهرستان',
+                'استان',
+              ].any(key.contains) ||
+              key == 'شهر';
+          if (isSellerCity && entry.value.trim().isNotEmpty) {
+            final known = _known(entry.value);
+            if (known.isNotEmpty) return known;
+          }
         }
+        // Loading city is intentionally excluded; it belongs to
+        // SourceField.location. Unknown seller cities stay unknown.
         return '';
     }
   }
