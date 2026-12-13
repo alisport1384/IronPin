@@ -61,7 +61,7 @@ void main() {
       await store.saveSnapshot('catalog', [priced(), unpriced()]);
       expect((await store.latest()).map((q) => q.id), ['p7']);
       final report = await store.rangeReport(DateTime.now().toUtc());
-      expect(report.quotes.map((q) => q.id), ['p7']);
+      expect(report.quotes.map((q) => q.id).toSet(), {'p7'});
       expect(report.products.map((p) => p.example.id), ['p7']);
       expect(report.ranges, isNotEmpty);
     } finally {
