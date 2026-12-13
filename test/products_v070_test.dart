@@ -116,7 +116,8 @@ void main() {
       row('b', 900, thickness: '30'),
       row('c', 200, thickness: '', title: 'ورق سیاه')
     ];
-    expect(run(rows).announcements.length, 3);
+    expect(run(rows).announcements.length, 2,
+        reason: 'a sheet without thickness is not a complete offer');
     expect(run(rows, fields: {'thickness': '3'}).announcements.single.id, 'a');
   });
   test(
