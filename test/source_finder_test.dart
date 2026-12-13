@@ -34,8 +34,8 @@ String channel(String title, String body) =>
     '<html><head><meta property="og:title" content="$title"><title>$title</title></head>'
     '<body><div>$body</div></body></html>';
 
-Future<MarketStore> memory() => MarketStore.open(
-    dbPath: inMemoryDatabasePath, factory: databaseFactoryFfi);
+Future<MarketStore> memory() =>
+    MarketStore.open(dbPath: inMemoryDatabasePath, factory: databaseFactoryFfi);
 
 final duckOnly = [finderProviders.firstWhere((p) => p.id == 'ddg')];
 
@@ -60,12 +60,23 @@ void main() {
   group('which list a public address belongs to', () {
     test('channels are named canonically on their own list', () {
       final t = classifyLink('https://telegram.me/s/SteelShop/1234')!;
-      expect([t.url, t.kind, t.key, t.part, t.readable],
-          ['https://t.me/SteelShop', 'telegram', 'telegram:steelshop', 1, true]);
+      expect([
+        t.url,
+        t.kind,
+        t.key,
+        t.part,
+        t.readable
+      ], [
+        'https://t.me/SteelShop',
+        'telegram',
+        'telegram:steelshop',
+        1,
+        true
+      ]);
       expect(classifyLink('https://eitaa.com/@ahanyar')!.url,
           'https://eitaa.com/ahanyar');
-      expect(classifyLink('http://www.ble.ir/s/steelbale')!.key,
-          'bale:steelbale');
+      expect(
+          classifyLink('http://www.ble.ir/s/steelbale')!.key, 'bale:steelbale');
       expect(classifyLink('https://rubika.ir/ahanshop/')!.part,
           FinderPart.domestic);
       expect(previewUrl('bale', 'https://ble.ir/steelbale'),
@@ -80,12 +91,14 @@ void main() {
       expect([i.url, i.part, i.readable],
           ['https://www.instagram.com/ahan.page/', FinderPart.social, false]);
       expect(
-          classifyLink('https://www.whatsapp.com/channel/0029Vay85UeElah1MIGrFV2u')!
+          classifyLink(
+                  'https://www.whatsapp.com/channel/0029Vay85UeElah1MIGrFV2u')!
               .kind,
           'whatsapp');
       expect(classifyLink('https://splus.ir/ahanshop')!.readable, false);
     });
-    test('invites, contacts, bots, files and search engines are not places', () {
+    test('invites, contacts, bots, files and search engines are not places',
+        () {
       for (final u in [
         'https://t.me/joinchat/AAAA',
         'https://t.me/+abcdef',
@@ -176,13 +189,17 @@ void main() {
             ...FinderPlan.queries(part, r)
         };
         expect(asked, bank.toSet(), reason: 'every question is reached');
-        expect(FinderPlan.queries(part, 1).toSet()
-            .intersection(FinderPlan.queries(part, 0).toSet()), isEmpty);
+        expect(
+            FinderPlan.queries(part, 1)
+                .toSet()
+                .intersection(FinderPlan.queries(part, 0).toSet()),
+            isEmpty);
       }
       expect(FinderPlan.bank(FinderPart.sites), contains('آهن فروشی بجنورد'));
       expect(FinderPlan.usesSiteOperator('site:t.me قیمت آهن'), true);
       expect(FinderPlan.usesSiteOperator('کانال تلگرام قیمت آهن'), false);
-      expect(FinderPlan.tokens('site:eitaa.com قیمت میلگرد'), ['قیمت', 'میلگرد']);
+      expect(
+          FinderPlan.tokens('site:eitaa.com قیمت میلگرد'), ['قیمت', 'میلگرد']);
     });
   });
 
@@ -191,19 +208,29 @@ void main() {
     test('a list completes when its work ends, then hands its entries over',
         () {
       final s = FinderState()..beginRound(100);
-      expect(s.queue.where((t) => t.type == 'S').length,
-          3 * FinderPlan.perRound);
-      expect(s.offer(link('https://t.me/steelshop'),
-          from: 'q', depth: 0, hinted: true, now: 100), true);
-      expect(s.offer(link('https://t.me/s/SteelShop/9'),
-          from: 'q', depth: 0, hinted: true, now: 100), false);
+      expect(
+          s.queue.where((t) => t.type == 'S').length, 3 * FinderPlan.perRound);
+      expect(
+          s.offer(link('https://t.me/steelshop'),
+              from: 'q', depth: 0, hinted: true, now: 100),
+          true);
+      expect(
+          s.offer(link('https://t.me/s/SteelShop/9'),
+              from: 'q', depth: 0, hinted: true, now: 100),
+          false);
       // No reader for Instagram: listed only when found with evidence.
-      expect(s.offer(link('https://instagram.com/ahan.page'),
-          from: 'q', depth: 0, hinted: false, now: 100), false);
-      expect(s.offer(link('https://instagram.com/ahan.page'),
-          from: 'q', depth: 0, hinted: true, now: 100), true);
-      expect(s.offer(link('https://t.me/toodeep'),
-          from: 'q', depth: 3, hinted: true, now: 100), false);
+      expect(
+          s.offer(link('https://instagram.com/ahan.page'),
+              from: 'q', depth: 0, hinted: false, now: 100),
+          false);
+      expect(
+          s.offer(link('https://instagram.com/ahan.page'),
+              from: 'q', depth: 0, hinted: true, now: 100),
+          true);
+      expect(
+          s.offer(link('https://t.me/toodeep'),
+              from: 'q', depth: 3, hinted: true, now: 100),
+          false);
       s.updateCompletion(100);
       expect(s.complete, [false, false, false]);
       s.queue.clear();
@@ -296,7 +323,8 @@ void main() {
       s.queue.clear();
       s.discard(e);
       s.updateCompletion(t + 200000);
-      expect(s.maybeNextRound(t + 200000 + FinderState.roundRestSeconds), false);
+      expect(
+          s.maybeNextRound(t + 200000 + FinderState.roundRestSeconds), false);
       expect(
           s.maybeNextRound(t + 200000 + FinderState.settledRestSeconds), true);
     });
@@ -399,7 +427,8 @@ void main() {
       expect(s.nextToVerify({}, prefer: FinderPart.domestic)!.part,
           FinderPart.sites);
     });
-    test('one reading each is a complete pass; a page that did not answer '
+    test(
+        'one reading each is a complete pass; a page that did not answer '
         'is continued later and holds nothing open', () {
       final s = FinderState()..startedAt = 1;
       for (final u in [
@@ -455,8 +484,8 @@ void main() {
       old.cooldown['ddg'] = 1900000000;
       old.strikes = 4;
       final stored = old.toSettings();
-      stored['finder.meta'] = jsonEncode(
-          (jsonDecode(stored['finder.meta']!) as Map)..['v'] = 1);
+      stored['finder.meta'] =
+          jsonEncode((jsonDecode(stored['finder.meta']!) as Map)..['v'] = 1);
       final s = FinderState.fromSettings(stored);
       // What was found and decided stays…
       expect(s.entry('telegram:steelshop')!.name, 'فروشگاه آهن');
@@ -522,10 +551,8 @@ void main() {
       });
       expect([shop.sells, shop.title], [true, 'آهن شاپ']);
       expect(shop.contact, contains('05137654321'));
-      final empty = judgeFinderPage({
-        'url': 'https://t.me/s/nopreview',
-        'body': channel('کانال', '')
-      });
+      final empty = judgeFinderPage(
+          {'url': 'https://t.me/s/nopreview', 'body': channel('کانال', '')});
       expect(empty.sells, false);
       expect(empty.textLength, lessThan(200));
     });
@@ -576,8 +603,10 @@ void main() {
           File('test/fixtures/finder_gerdoo_observed.html').readAsStringSync();
       final r = readSearchResults({'provider': 'gerdoo', 'body': body});
       expect(r.length, greaterThanOrEqualTo(8));
-      expect(r.map((a) => a.url),
-          contains('https://eshia.ir/feqh/archive/text/javadi/tafsir/64/640606/'));
+      expect(
+          r.map((a) => a.url),
+          contains(
+              'https://eshia.ir/feqh/archive/text/javadi/tafsir/64/640606/'));
       expect(r.every((a) => !a.url.contains('gerdoo.me')), true);
       expect(r.every((a) => !a.url.contains('google.com')), true);
       // Each result carries its own title and summary, not the whole page.
@@ -600,8 +629,10 @@ void main() {
     test('a directory page gives the channel it describes', () {
       final body = File('test/fixtures/finder_directory_observed.html')
           .readAsStringSync();
-      final p = readFinderPage(
-          {'url': 'https://mychannels.ir/eitaa/economic/webgram', 'body': body});
+      final p = readFinderPage({
+        'url': 'https://mychannels.ir/eitaa/economic/webgram',
+        'body': body
+      });
       expect(p.links.map((a) => a.url), contains('https://eitaa.com/webgram'));
       expect(webAddressOf('tg://resolve?domain=steelshop'),
           'https://t.me/steelshop');
@@ -612,11 +643,13 @@ void main() {
       expect(isDirectoryHost('canalha.ir'), true);
       expect(isDirectoryHost('ahanonline.com'), false);
     });
-    test('DDG Lite, Yahoo, Naver, Bing HTML and Zarebin JSON answers are parsed cleanly',
+    test(
+        'DDG Lite, Yahoo, Naver, Bing HTML and Zarebin JSON answers are parsed cleanly',
         () {
-      final ddgLite =
-          File('test/fixtures/finder_ddg_lite_observed.html').readAsStringSync();
-      final rLite = readSearchResults({'provider': 'ddg-lite', 'body': ddgLite});
+      final ddgLite = File('test/fixtures/finder_ddg_lite_observed.html')
+          .readAsStringSync();
+      final rLite =
+          readSearchResults({'provider': 'ddg-lite', 'body': ddgLite});
       expect(rLite.length, greaterThanOrEqualTo(6));
       expect(rLite.every((a) => !a.url.contains('duckduckgo.com')), true);
       expect(answersQuestion('کانال ایتا قیمت آهن', rLite), true);
@@ -636,8 +669,8 @@ void main() {
       expect(rNaver.every((a) => !a.url.contains('naver.com')), true);
       expect(answersQuestion('قیمت میلگرد امروز', rNaver), true);
 
-      final bingHtml =
-          File('test/fixtures/finder_bing_html_observed.html').readAsStringSync();
+      final bingHtml = File('test/fixtures/finder_bing_html_observed.html')
+          .readAsStringSync();
       final rBing =
           readSearchResults({'provider': 'bing-html', 'body': bingHtml});
       expect(rBing.length, greaterThanOrEqualTo(5));
@@ -681,8 +714,7 @@ void main() {
     SearcherResult judge(List<Quote> rows) => Searcher.process(rows,
         now: DateTime.utc(2026, 11, 11, 12), windowDays: 30);
 
-    test('a real price table whose rows name the product in a hidden cell',
-        () {
+    test('a real price table whose rows name the product in a hidden cell', () {
       // The reader of the registered sources finds nothing here…
       expect(read('site_ahanonline_size_observed', owned: false), isEmpty);
       // …the heading-owned reading finds every row.
@@ -717,15 +749,18 @@ void main() {
       final rows = read('site_ahanonline_category_observed');
       expect(rows, isNotEmpty);
       expect(rows.any((q) => q.title.contains('میانه')), false);
-      final brands =
-          rows.map((q) => q.title.replaceFirst(RegExp(r' [\d.]+$'), '')).toSet();
+      final brands = rows
+          .map((q) => q.title.replaceFirst(RegExp(r' [\d.]+$'), ''))
+          .toSet();
       expect(brands, {'میلگرد ظفر بناب', 'میلگرد نیشابور'});
       expect(rows.first.details['مبنای نام کالا'], 'سرعنوان پیش از جدول');
       expect(rows.first.details['مبنای تاریخ'], 'تاریخ نوشته‌شده درون جدول');
-      expect(rows.every((q) => q.currency == 'تومان' && q.amount != null), true);
+      expect(
+          rows.every((q) => q.currency == 'تومان' && q.amount != null), true);
       // No unit is written for these tables, so none is assumed.
       expect(rows.every((q) => q.unit == 'unknown'), true);
-      expect(judge(rows).quotes.length, rows.length);
+      expect(judge(rows).quotes, isEmpty,
+          reason: 'neither section states a sale unit or measure');
     });
     test('what cannot be told apart, or is not a price list, is not read', () {
       // Several tables under one heading with nothing written to tell them
@@ -746,8 +781,8 @@ void main() {
           'میلگرد آجدار 12');
       // A table under a title that announces a median or a chart is not a
       // list of offers, whatever product the page is about.
-      expect(page('<h1>قیمت میلگرد</h1><h2>میانه قیمت میلگرد</h2>$twin'),
-          isEmpty);
+      expect(
+          page('<h1>قیمت میلگرد</h1><h2>میانه قیمت میلگرد</h2>$twin'), isEmpty);
       // Averages, lowest and highest: statistics, not offers.
       expect(read('site_foolad24_stats_observed'), isEmpty);
       // The history of one price.
@@ -826,15 +861,17 @@ void main() {
             'https://www.instagram.com/ahan.page/': 'پیج فروش آهن آلات',
           }));
         }
-        return page('<html><body><div class="no-results">No results</div></body></html>');
+        return page(
+            '<html><body><div class="no-results">No results</div></body></html>');
       }
       switch (u.toString()) {
         case 'https://t.me/s/steelshop':
-          return page(channel('فروشگاه آهن توس',
+          return page(channel(
+              'فروشگاه آهن توس',
               '$steelPost<p>آدرس: مشهد، بلوار توس</p><p>تلفن 05137654321</p>'
-              '<a href="https://ble.ir/steelbale">بله</a>'
-              '<a href="https://t.me/steelshop/55">پست</a>'
-              '<a href="https://steelsite.example/">سایت ما</a>'));
+                  '<a href="https://ble.ir/steelbale">بله</a>'
+                  '<a href="https://t.me/steelshop/55">پست</a>'
+                  '<a href="https://steelsite.example/">سایت ما</a>'));
         case 'https://t.me/s/cooking':
           return page(channel('آشپزی', '<p>طرز تهیه کیک و شیرینی</p>' * 40));
         case 'https://ble.ir/s/steelbale':
@@ -842,15 +879,17 @@ void main() {
         case 'https://steelsite.example/':
           return page(channel('وب‌سایت ما', '<p>درباره ما و تماس</p>' * 50));
         case 'https://ahanshop.example/':
-          return page(channel('آهن شاپ',
+          return page(channel(
+              'آهن شاپ',
               '$steelPost<a href="/price/rebar">قیمت میلگرد</a>'
-              '<a href="/blog/x">مقاله</a><a href="https://rubika.ir/ahanshop">روبیکا</a>'
-              '<a href="https://other-shop.example/">همکاران</a>'));
+                  '<a href="/blog/x">مقاله</a><a href="https://rubika.ir/ahanshop">روبیکا</a>'
+                  '<a href="https://other-shop.example/">همکاران</a>'));
         case 'https://ahanshop.example/price/rebar':
-          return page(channel('قیمت میلگرد',
+          return page(channel(
+              'قیمت میلگرد',
               '$steelPost<table><tr><th>محصول</th><th>قیمت (تومان)</th></tr>'
-              '<tr><td>میلگرد 14</td><td>38,500</td></tr></table>'
-              '<a href="/price/beam">قیمت تیرآهن</a>'));
+                  '<tr><td>میلگرد 14</td><td>38,500</td></tr></table>'
+                  '<a href="/price/beam">قیمت تیرآهن</a>'));
         case 'https://rubika.ir/ahanshop':
           return page(channel('آهن شاپ', '<p>کانال فروش میلگرد</p>'));
         case 'https://probe.example/':
@@ -988,9 +1027,10 @@ void main() {
       expect(s.entry('telegram:steelshop')!.state, 'new');
       expect(s.cooldown, isEmpty);
       expect(s.providerNote, isEmpty);
-      expect(s.queue.where((t) => t.type == 'S').length,
-          FinderPart.all.fold<int>(
-              0, (n, p) => n + FinderPlan.queries(p, 0).length));
+      expect(
+          s.queue.where((t) => t.type == 'S').length,
+          FinderPart.all
+              .fold<int>(0, (n, p) => n + FinderPlan.queries(p, 0).length));
       expect(s.lastError, contains('اینترنت'));
       online = true;
       await drain(f);
@@ -1033,14 +1073,18 @@ void main() {
       expect(s.allComplete, true);
       expect(s.entry('telegram:steelshop')!.state, 'ok');
       expect(
-          s.lists[2].where((e) => e.key.startsWith('eitaa:ahanyar')).map((e) => e.state).toSet(),
+          s.lists[2]
+              .where((e) => e.key.startsWith('eitaa:ahanyar'))
+              .map((e) => e.state)
+              .toSet(),
           {'unreachable'});
       // Unreachable places are kept and never handed over.
       expect(timed.handoffBatch(limit: 20).map((h) => h.entry.kind).toSet(),
           isNot(contains('eitaa')));
     });
 
-    test('an unreachable search page does not stop the work: the next one is '
+    test(
+        'an unreachable search page does not stop the work: the next one is '
         'asked, and without any the lists still complete', () async {
       // The reported case: DuckDuckGo cannot be reached from this network.
       final asked = <String>[];
@@ -1058,7 +1102,8 @@ void main() {
         if (r.url.host == 'gerdoo.me') {
           final q = r.url.queryParameters['query']!;
           expect(FinderPlan.usesSiteOperator(q), false,
-              reason: 'Gerdoo ignores site:, such questions are not sent to it');
+              reason:
+                  'Gerdoo ignores site:, such questions are not sent to it');
           return page(q == 'قیمت میلگرد امروز'
               ? gerdoo({
                   'https://ahanshop.example/': 'فروش آهن آلات و قیمت میلگرد',
@@ -1091,14 +1136,12 @@ void main() {
       expect(s.queue, isNotEmpty);
       expect(f.report(), contains('ddg=net'));
       expect(f.report(), contains('gerdoo=ok'));
-
     });
 
-    test('with no search page at all the lists are completed from the links '
+    test(
+        'with no search page at all the lists are completed from the links '
         'sellers publish themselves, and hand-over still opens', () async {
-      final searchHosts = {
-        for (final p in finderProviders) p.url('آهن').host
-      };
+      final searchHosts = {for (final p in finderProviders) p.url('آهن').host};
       final g = finderOn(store, (r) async {
         if (searchHosts.contains(r.url.host)) {
           throw const SocketException('unreachable');
@@ -1152,9 +1195,8 @@ void main() {
 
     test('a completed list is handed over without waiting for a refresh',
         () async {
-      final fixture =
-          File('test/fixtures/site_ahanonline_size_observed.html')
-              .readAsStringSync();
+      final fixture = File('test/fixtures/site_ahanonline_size_observed.html')
+          .readAsStringSync();
       final s = FinderState()..startedAt = 1;
       s.offer(classifyLink('https://ahanonline.example/price/rebar-8')!,
           from: 'جستجو (گردو): قیمت میلگرد امروز',
@@ -1168,8 +1210,7 @@ void main() {
         await store.setSetting(e.key, e.value);
       }
       final c = MarketController(store,
-          client: SourceClient(
-              client: MockClient((r) async => page(fixture))));
+          client: SourceClient(client: MockClient((r) async => page(fixture))));
       try {
         c.enabled = {};
         await c.setDiscoveryDays(0);
@@ -1191,8 +1232,11 @@ void main() {
     });
 
     test('a refresh hands waiting entries to the first searcher', () async {
-      final fixture =
-          File('test/fixtures/ghanbari_sheets_observed.html').readAsStringSync();
+      var fixture = File('test/fixtures/ghanbari_sheets_observed.html')
+          .readAsStringSync();
+      // The original capture has no sale unit; add a clearly stated basis here
+      // because this test exercises finder handoff, not unit rejection.
+      fixture = fixture.replaceFirst('#ورق_سیاه', 'قیمت هر کیلو\n#ورق_سیاه');
       final s = FinderState()..startedAt = 1;
       for (final u in [
         'https://t.me/ghanbari_found',
@@ -1233,7 +1277,8 @@ void main() {
         expect([refused.handoff, refused.handoffTries], ['wait', 1]);
         expect(refused.note, isNotEmpty);
         // A refused entry is not a route: no status row, not listed.
-        final site = 'finder-site-${finderHash('https://emptyshop.example/price')}';
+        final site =
+            'finder-site-${finderHash('https://emptyshop.example/price')}';
         expect(c.states.containsKey(site), false);
         expect(c.availableEndpoints.any((e) => e.id == site), false);
         // The accepted source is an ordinary route: the user can switch it off
@@ -1269,8 +1314,7 @@ void main() {
       await t.pumpWidget(MaterialApp(
           home: Directionality(
               textDirection: TextDirection.rtl,
-              child: Scaffold(
-                  body: ListView(children: [FinderPanel(c: c)])))));
+              child: Scaffold(body: ListView(children: [FinderPanel(c: c)])))));
       expect(find.textContaining('هوش جستجوگر ۲'), findsWidgets);
       for (final title in FinderPart.titles) {
         expect(find.textContaining('$title •'), findsOneWidget);
@@ -1292,10 +1336,14 @@ void main() {
       });
     });
 
-    test('zero-queue auto-restart: when در نوبت hits zero a new search round starts immediately',
+    test(
+        'zero-queue auto-restart: when در نوبت hits zero a new search round starts immediately',
         () async {
-      final fixture =
-          File('test/fixtures/ghanbari_sheets_observed.html').readAsStringSync();
+      var fixture = File('test/fixtures/ghanbari_sheets_observed.html')
+          .readAsStringSync();
+      // The original capture has no sale unit; add a clearly stated basis here
+      // because this test exercises finder handoff, not unit rejection.
+      fixture = fixture.replaceFirst('#ورق_سیاه', 'قیمت هر کیلو\n#ورق_سیاه');
       final c = MarketController(store,
           client: SourceClient(client: MockClient((r) async {
         if (r.url.host == 't.me') return page(fixture);
@@ -1336,8 +1384,8 @@ void main() {
         () async {
       final c = MarketController(store,
           client: SourceClient(
-              client: MockClient(
-                  (_) async => page('<div class="no-results">No results</div>'))));
+              client: MockClient((_) async =>
+                  page('<div class="no-results">No results</div>'))));
       try {
         await c.finder.load(force: true);
         final s = c.finder.state..beginRound(100);
@@ -1368,7 +1416,8 @@ void main() {
       }
     });
 
-    test('zero duplicates across built-in endpoints, discovered sources, and finder',
+    test(
+        'zero duplicates across built-in endpoints, discovered sources, and finder',
         () async {
       // Built-in endpoint has id `telegram-ahanmelal` and url `https://t.me/s/ahanmelal`,
       // whereas `publicChannel('https://t.me/ahanmelal')` produces id `public-telegram-ahanmelal`.
@@ -1387,7 +1436,11 @@ void main() {
         // newly discovered channel, regardless of URL variation.
         expect(
             c.finder.state.offer(classifyLink('https://t.me/s/ahanmelal/42')!,
-                from: 'q', depth: 0, hinted: true, now: 1, known: c.finder.known),
+                from: 'q',
+                depth: 0,
+                hinted: true,
+                now: 1,
+                known: c.finder.known),
             false);
         expect(
             c.finder.state.offer(
@@ -1409,7 +1462,8 @@ void main() {
       }
     });
 
-    test('round-robin spreads queries across healthy search providers', () async {
+    test('round-robin spreads queries across healthy search providers',
+        () async {
       final counts = <String, int>{};
       final f = SourceFinder(store,
           pageGap: Duration.zero,
@@ -1419,14 +1473,14 @@ void main() {
             finderProviders.firstWhere((p) => p.id == 'ddg-lite'),
             finderProviders.firstWhere((p) => p.id == 'yahoo'),
             finderProviders.firstWhere((p) => p.id == 'bing'),
-          ],
-          client: MockClient((r) async {
-            counts.update(r.url.host, (v) => v + 1, ifAbsent: () => 1);
-            if (r.url.host == 'www.bing.com') {
-              return page('<rss><channel></channel></rss>');
-            }
-            return page('<html><body><div class="no-results">No results</div></body></html>');
-          }));
+          ], client: MockClient((r) async {
+        counts.update(r.url.host, (v) => v + 1, ifAbsent: () => 1);
+        if (r.url.host == 'www.bing.com') {
+          return page('<rss><channel></channel></rss>');
+        }
+        return page(
+            '<html><body><div class="no-results">No results</div></body></html>');
+      }));
       await f.runSlice(maxSteps: 9);
       expect(counts['lite.duckduckgo.com'], 3);
       expect(counts['uk.search.yahoo.com'], 3);

@@ -673,18 +673,13 @@ class Searcher {
     final hasProduct =
         product.isNotEmpty || ProductText.category(q.title).isNotEmpty;
     final hasPrice = q.hasUsableOfferPrice;
-    // A source that announces an amount without stating its currency is kept:
-    // the amount is the source's own text (`hasTextAmount`), it is displayed as
-    // announced, and the missing currency is recorded as a caveat. What is *not*
-    // kept is a sentence with no product in it.
-    final announced = q.hasUsableTextAmount;
     final manual = q.details['ورودی دستی'] == 'بله';
     if (!hasProduct) return manual && keepManualFallback && q.isEligibleOffer;
     if (manual && keepManualFallback) return q.isEligibleOffer;
     // A product line with no amount at all («تماس بگیرید», a caption, a
     // greeting that names a product) is a sentence, not an offer: the archive
     // holds products with their announced price, nothing else.
-    return (hasPrice || announced) && q.hasUsableOfferMeasure;
+    return hasPrice && q.hasUsableOfferMeasure;
   }
 
   /// Which of two copies of the same offer is the one to keep.

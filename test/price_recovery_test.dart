@@ -39,10 +39,10 @@ List<Quote> analyze(String text, {String defaultCurrency = 'نامشخص'}) =>
         defaultCurrency: defaultCurrency);
 
 Quote offer(int n,
-    {double? amount = 42000,
-    String currency = 'تومان',
-    String unit = 'kg',
-    Map<String, String> details = const {}}) =>
+        {double? amount = 42000,
+        String currency = 'تومان',
+        String unit = 'kg',
+        Map<String, String> details = const {}}) =>
     Quote(
         id: 'o$n',
         endpoint: 'catalog',
@@ -55,7 +55,8 @@ Quote offer(int n,
         unit: unit,
         currency: currency,
         details: details,
-        sourceDateRaw: fetched.subtract(const Duration(minutes: 40)).toIso8601String(),
+        sourceDateRaw:
+            fetched.subtract(const Duration(minutes: 40)).toIso8601String(),
         fetchedAt: fetched,
         sourceUrl: 'https://example.com/$n');
 
@@ -79,7 +80,13 @@ void main() {
       expect(rows.where((q) => q.amount != null).length, 8,
           reason: 'the heading owns every row listed under it');
       expect(rows.map((q) => q.amount).toList(), [
-        20181000, 25818000, 31818000, 41181000, 41818000, 48181000, 60181000,
+        20181000,
+        25818000,
+        31818000,
+        41181000,
+        41818000,
+        48181000,
+        60181000,
         95454000
       ]);
       // Each row keeps the text the source wrote for it, not only the heading.
@@ -101,7 +108,8 @@ void main() {
     });
 
     test('a source-declared currency prices a list of bare amounts', () {
-      final rows = analyze('میلگرد نیشابور 1405/08/14\n8 : 125,000\n10 : 124,500',
+      final rows = analyze(
+          'میلگرد نیشابور 1405/08/14\n8 : 125,000\n10 : 124,500',
           defaultCurrency: 'تومان');
       expect(rows.where((q) => q.amount != null).length, 2);
       expect(rows.every((q) => q.currency == 'تومان'), isTrue);
@@ -122,11 +130,14 @@ void main() {
     });
 
     test('two unlabelled amounts remain ambiguous and are never guessed', () {
-      expect(analyze('میلگرد 16 : 120000 یا 125000').where((q) => q.amount != null),
+      expect(
+          analyze('میلگرد 16 : 120000 یا 125000')
+              .where((q) => q.amount != null),
           isEmpty);
     });
 
-    test('an explicit range keeps its text and never becomes a single price', () {
+    test('an explicit range keeps its text and never becomes a single price',
+        () {
       final r = analyze('ورق سیاه 3 میل مبارکه\n41,000 تا 43,000 تومان').single;
       expect(r.amount, isNull);
       expect(r.details['مبلغ استخراج‌شده'], '41,000 تا 43,000');
@@ -162,18 +173,12 @@ void main() {
             details: const {'مبلغ استخراج‌شده': '125000'}),
       ]);
       final rows = await store.rangeIndexRows(fetched);
-      // One row per receipt: the archive keeps a latest row and a history row
-      // for each offer, and both are indexed.
-      expect(rows.length, 4);
+      // The complete offer has one latest row and one history row. The raw
+      // amount-only row has no price unit or comparable basis and is discarded.
+      expect(rows.length, 2);
       expect(rows.every((r) => RowFacts.isCurrent(r)), isTrue,
           reason: 'the derivation wrote every column of this version');
-      final rebuilt =
-          rows.map(quoteFromStoredRow).where((q) => q.id == 'o2').toList();
-      expect(rebuilt, isNotEmpty);
-      for (final q in rebuilt) {
-        expect(q.details['مبلغ استخراج‌شده'], '125000');
-        expect(q.hasTextAmount, isTrue);
-      }
+      expect(rows.map(quoteFromStoredRow).any((q) => q.id == 'o2'), isFalse);
     });
   });
 
@@ -185,7 +190,8 @@ void main() {
     final quotes = [
       offer(1), // comparable price
       offer(2, // a range offer: no single amount, but the source wrote one
-          amount: null, details: const {'مبلغ استخراج‌شده': '41,000 تا 43,000'}),
+          amount: null,
+          details: const {'مبلغ استخراج‌شده': '41,000 تا 43,000'}),
       offer(3, amount: null, currency: 'نامشخص', unit: 'unknown'), // no number
     ];
     await store.saveSnapshot('catalog', quotes);
@@ -203,30 +209,33 @@ void main() {
         at: fetched);
     expect(set.quotes.map((q) => q.id).toSet(), classic,
         reason: 'the index path may only ever equal the classic answer');
-    expect(set.unpriced, 1, reason: 'only the row with no number is withheld');
+    expect(set.unpriced, 0,
+        reason: 'incomplete offers are rejected before candidate selection');
   });
 
-  test('turning on unpriced announcements reveals them in the fast path',
+  test('include-unpriced never bypasses offer completeness in the fast path',
       () async {
     final store = await MarketStore.open(
         dbPath: inMemoryDatabasePath, factory: databaseFactoryFfi);
     addTearDown(store.close);
-    await store.saveSnapshot('catalog',
-        [offer(1), offer(3, amount: null, currency: 'نامشخص', unit: 'unknown')]);
+    await store.saveSnapshot('catalog', [
+      offer(1),
+      offer(3, amount: null, currency: 'نامشخص', unit: 'unknown')
+    ]);
     final session = RangeSession(store);
-    Future<Set<String>> ids(bool includeUnpriced) async => (await session
-            .candidates(
+    Future<Set<String>> ids(bool includeUnpriced) async =>
+        (await session.candidates(
                 scope: CandidateScope(
                     basis: 'original',
                     query: '',
                     maxAgeDays: 36500,
                     includeUnpriced: includeUnpriced),
                 at: fetched))
-        .quotes
-        .map((q) => q.id)
-        .toSet();
+            .quotes
+            .map((q) => q.id)
+            .toSet();
     expect(await ids(false), {'o1'});
-    expect(await ids(true), {'o1', 'o3'},
-        reason: 'the switch is honoured by the index path too');
+    expect(await ids(true), {'o1'},
+        reason: 'the switch cannot admit an offer with no valid price/measure');
   });
 }

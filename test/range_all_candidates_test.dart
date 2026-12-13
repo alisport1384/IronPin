@@ -30,13 +30,16 @@ ProductRangeResult range(List<Quote> rows,
 
 void main() {
   test('a basis written after the currency is read, not left unknown', () {
-    expect(mk('1405/08/17\nمیلگرد 16 A3 نیشابور 125,000 تومان کیلو').unit, 'kg');
     expect(
-        mk('1405/08/17\nمیلگرد 16 A3 سمنان 3,000,000 تومان شاخه').unit, 'piece');
+        mk('1405/08/17\nمیلگرد 16 A3 نیشابور 125,000 تومان کیلو').unit, 'kg');
+    expect(mk('1405/08/17\nمیلگرد 16 A3 سمنان 3,000,000 تومان شاخه').unit,
+        'piece');
     // A stated basis still wins over the kilogram default.
-    expect(mk('1405/08/17\nهر شاخه میلگرد 16 A3 3,000,000 تومان').unit, 'piece');
+    expect(
+        mk('1405/08/17\nهر شاخه میلگرد 16 A3 3,000,000 تومان').unit, 'piece');
     // Nothing stated stays unknown: no unit is invented from the amount.
-    expect(mk('1405/08/17\nمیلگرد 16 A3 نیشابور 125,000 تومان').unit, 'unknown');
+    expect(
+        mk('1405/08/17\nمیلگرد 16 A3 نیشابور 125,000 تومان').unit, 'unknown');
   });
 
   test('min, max and mean cover every candidate of the product', () {
@@ -53,7 +56,8 @@ void main() {
     expect(only.mean, 130000);
   });
 
-  test('a per-branch quote is compared on its own basis, never averaged with kg',
+  test(
+      'a per-branch quote is compared on its own basis, never averaged with kg',
       () {
     final r = range([
       mk('1405/08/17\nمیلگرد 16 A3 نیشابور 125,000 تومان کیلو', id: 'a'),
@@ -79,13 +83,11 @@ void main() {
       mk('1405/08/17\nمیلگرد 16 A3 نیشابور 125,000 تومان', id: 'a'),
       mk('1405/08/17\nمیلگرد 16 A3 اصفهان 130,000 تومان کیلو', id: 'b'),
     ]);
-    expect(r.announcements.length, 2, reason: 'both rows stay visible');
+    expect(r.announcements.length, 1,
+        reason: 'the row without a stated price unit is not an offer');
     expect(r.ranges.single.basis, 'kg');
     expect(r.ranges.single.announcements.length, 1);
-    expect(
-        r.excluded[
-            'واحد قیمت در منبع مشخص نیست؛ مبلغ دیده می‌شود ولی در میانگین نیست'],
-        1);
+    expect(r.excluded['بدون قیمت، وزن یا واحد معتبر'], 1);
   });
 
   test('a row with no amount at all is excluded and says why', () {
@@ -93,15 +95,16 @@ void main() {
       mk('1405/08/17\nمیلگرد 16 A3 نیشابور تماس بگیرید', id: 'a'),
       mk('1405/08/17\nمیلگرد 16 A3 اصفهان 130,000 تومان کیلو', id: 'b'),
     ]);
-    expect(r.announcements.length, 2);
+    expect(r.announcements.length, 1);
     expect(r.ranges.single.announcements.length, 1);
     expect(r.excluded.values.fold<int>(0, (a, b) => a + b), 1);
   });
 
   test('an unpriced catalogue entry is not offered as a candidate', () {
-    final priced = mk('1405/08/17\nمیلگرد 16 A3 اصفهان 130,000 تومان کیلو',
-        id: 'b');
-    final unpriced = mk('1405/08/17\nمیلگرد 16 A3 نیشابور تماس بگیرید', id: 'a');
+    final priced =
+        mk('1405/08/17\nمیلگرد 16 A3 اصفهان 130,000 تومان کیلو', id: 'b');
+    final unpriced =
+        mk('1405/08/17\nمیلگرد 16 A3 نیشابور تماس بگیرید', id: 'a');
     final a = RangeProduct('k1', unpriced, null, const []);
     final b = RangeProduct('k2', priced, null, const []);
     expect(a.priced, isFalse);

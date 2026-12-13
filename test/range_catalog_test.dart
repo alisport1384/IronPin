@@ -38,8 +38,8 @@ Quote item(int n,
 /// Waits for a confirmed range answer or an error with bounded real-time pumps.
 Future<void> _settleRange(WidgetTester t) async {
   for (var i = 0; i < 120; i++) {
-    await t.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 25)));
+    await t
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
     await t.pump();
     if (find.byType(LinearProgressIndicator).evaluate().isEmpty) break;
   }
@@ -61,7 +61,7 @@ void main() {
       item(5, amount: null),
       item(6, brand: '')
     ], at);
-    expect(report.products.length, 7);
+    expect(report.products.length, 5);
     expect(report.ranges.length, 1);
     for (final p in report.products.where((p) => p.range == null)) {
       expect(p.unavailableReasons, isNotEmpty);
@@ -76,7 +76,7 @@ void main() {
         {'p0', 'p6'});
   });
   test(
-      'all categories stay selectable independently of statistical eligibility',
+      'rows without a valid price are omitted from the product offer catalogue',
       () {
     final categories = [
       'ورق',
@@ -94,8 +94,8 @@ void main() {
       for (var i = 0; i < categories.length; i++)
         item(i, category: categories[i], brand: '', amount: null)
     ], at);
-    expect(report.products.map((p) => p.example.category).toSet(),
-        categories.toSet());
+    expect(report.products, isEmpty);
+    expect(report.quotes, isEmpty);
     expect(report.ranges, isEmpty);
   });
   test(
@@ -110,12 +110,12 @@ void main() {
     expect(report.ranges.single.mean, 100);
   });
   test('catalogue has no 40-item cap and search covers every product', () {
-    final report = calculateRanges(
-        [for (var i = 0; i < 125; i++) item(i, brand: '', amount: null)], at);
+    final report =
+        calculateRanges([for (var i = 0; i < 125; i++) item(i, brand: '')], at);
     expect(report.products.length, 125);
     expect(
         report.products
-            .singleWhere((p) => p.searchText.contains('محصول124'))
+            .singleWhere((p) => p.searchText.contains('124'))
             .example
             .id,
         'p124');
@@ -135,7 +135,7 @@ void main() {
     ], at);
     expect(report.ranges.single.mean, 150);
     expect(report.ranges.single.announcements.length, 2);
-    expect(report.products.length, 5);
+    expect(report.products.length, 4);
   });
   test('repeated fetch of an unavailable product gives one selectable entry',
       () {
@@ -182,52 +182,19 @@ void main() {
       await store.close();
     }
   });
-  testWidgets(
-      'a row without a price is withheld from the list and counted, not a fabricated range',
-      (t) async {
-    final store = await t.runAsync(() => MarketStore.open(
-        dbPath: inMemoryDatabasePath, factory: databaseFactoryFfi));
-    await t.runAsync(() => store!.saveSnapshot('catalog', [
-          Quote.fromJson({
-            ...item(8, brand: '', amount: null).toJson(),
-            'sourceDateRaw': DateTime.now()
-                .toUtc()
-                .subtract(const Duration(hours: 1))
-                .toIso8601String()
-          })
-        ]));
-    final c = MarketController(store!);
-    addTearDown(() async {
-      c.dispose();
+  test('a row without a price is rejected before range display', () async {
+    final store = await MarketStore.open(
+        dbPath: inMemoryDatabasePath, factory: databaseFactoryFfi);
+    try {
+      await store.saveSnapshot('catalog', [item(8, brand: '', amount: null)]);
+      expect(await store.latest(), isEmpty);
+      final report = await store.rangeReport(at);
+      expect(report.quotes, isEmpty);
+      expect(report.products, isEmpty);
+      expect(report.ranges, isEmpty);
+    } finally {
       await store.close();
-    });
-    await t.pumpWidget(MaterialApp(home: Scaffold(body: RangePage(c: c))));
-    await t.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 120)));
-    await t.pumpAndSettle();
-    await t.tap(find.text('ورق / پلیت / صفحه فولادی'));
-    await t.pumpAndSettle();
-    await t.scrollUntilVisible(find.text('تأیید و نمایش رنج'), 250,
-        scrollable: find.byType(Scrollable).first);
-    await t.tap(find.text('تأیید و نمایش رنج'));
-    // Real isolate and I/O time does not advance with the fake clock: wait
-    // for the confirmed answer with bounded pumps instead of one fixed sleep.
-    await _settleRange(t);
-    await t.scrollUntilVisible(find.text('رنج عددی قابل مقایسه نداریم'), 300,
-        scrollable: find.byType(Scrollable).first);
-    expect(find.text('رنج عددی قابل مقایسه نداریم'), findsOneWidget);
-    // The offer without a number is not rendered in «اعلام‌های نتیجه»; it is
-    // counted — and named — in «علت نبودن در آمار» instead.
-    await t.scrollUntilVisible(
-        find.textContaining('اعلام بدون قیمت نمایش داده نمی‌شود'), 300,
-        scrollable: find.byType(Scrollable).first);
-    expect(find.textContaining('محصول۰۰۸'), findsNothing);
-    expect(find.textContaining('اعلام بدون قیمت نمایش داده نمی‌شود'),
-        findsOneWidget);
-    expect(find.byType(RangeCost), findsNothing);
-    expect(find.text('میانگین گرد‌شده'), findsNothing);
-
-    expect(t.takeException(), isNull);
+    }
   });
   testWidgets(
       'UI exposes all pages and can search beyond the first 40 products',
@@ -238,8 +205,8 @@ void main() {
     addTearDown(t.view.resetDevicePixelRatio);
     // A real file, not `:memory:`: sqflite keeps one instance per path, so an
     // in-memory database would be shared with the previous test's store.
-    final dir = await t.runAsync(
-        () => Directory.systemTemp.createTemp('ironpin-catalog-ui'));
+    final dir = await t
+        .runAsync(() => Directory.systemTemp.createTemp('ironpin-catalog-ui'));
     addTearDown(() => dir!.delete(recursive: true));
     final store = await t.runAsync(() => MarketStore.open(
         dbPath: '${dir!.path}/catalog.db', factory: databaseFactoryFfi));
@@ -280,8 +247,12 @@ void main() {
     // Never answer from an older snapshot: this store's own rows answered.
     // Never answer from an older snapshot: this store's own rows answered.
     expect(c.rangeSession.indexRows, 170);
-    expect(((t.state(find.byType(RangePage)) as dynamic).selection)
-        .result.announcements.length, 85);
+    expect(
+        ((t.state(find.byType(RangePage)) as dynamic).selection)
+            .result
+            .announcements
+            .length,
+        85);
     final search =
         find.widgetWithText(TextField, 'جستجو در تمام اعلام‌های نتیجه');
     await t.scrollUntilVisible(search, 250,

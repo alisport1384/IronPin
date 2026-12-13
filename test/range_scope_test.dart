@@ -147,7 +147,8 @@ void main() {
     // moment the window is widened to «همه زمان‌ها».
     expect(c.candidateRows.map((q) => q.id), isNot(contains('p10')));
     expect(c.candidates!.undated, greaterThan(0),
-        reason: 'the rows held back are counted, never hidden without a number');
+        reason:
+            'the rows held back are counted, never hidden without a number');
     await c.setDiscoveryDays(0);
     for (var i = 0; i < 200 && c.candidates == null; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -180,7 +181,8 @@ void main() {
     expect(set.quotes.single.amount, latest.single.amount);
   });
 
-  test('a priced row of an unknown unit is still not a candidate', () async {
+  test('an invalid-unit offer is rejected before entering the candidate index',
+      () async {
     await store.saveSnapshot('catalog', [
       offer(31, unit: 'parcel', amount: 5000),
       offer(32),
@@ -190,12 +192,14 @@ void main() {
         scope: const CandidateScope(basis: 'kg', query: '', maxAgeDays: 7),
         at: DateTime.now());
     expect(set.quotes.map((q) => q.id).toList(), ['p32'],
-        reason: 'no comparable price in the chosen basis, so no candidate');
-    expect(set.unpriced, greaterThan(0));
+        reason: 'the invalid-unit offer was rejected at ingestion');
+    expect(set.unpriced, 0);
   });
 
-  test('the count is the whole scope, the list grows as it is asked to', () async {
-    await store.saveSnapshot('catalog', [for (var i = 0; i < 150; i++) offer(100 + i)]);
+  test('the count is the whole scope, the list grows as it is asked to',
+      () async {
+    await store.saveSnapshot(
+        'catalog', [for (var i = 0; i < 150; i++) offer(100 + i)]);
     final c = await prepared([for (var i = 0; i < 150; i++) offer(100 + i)]);
     addTearDown(c.dispose);
     // Ready rows are bounded, but what the user is told is the truth.
@@ -239,7 +243,8 @@ void main() {
     expect(rows.length, 150, reason: 'a price order builds the whole scope');
     final amounts = [for (final q in rows) q.amount!];
     expect(amounts.first, 50000.0,
-        reason: 'the cheapest offer of the archive is first, not the cheapest of '
+        reason:
+            'the cheapest offer of the archive is first, not the cheapest of '
             'the first sixty rows');
     expect(amounts, [...amounts]..sort());
   });
@@ -252,6 +257,7 @@ void main() {
             basis: '', query: '', maxAgeDays: 7, minPrice: 100000),
         at: DateTime.now());
     expect(set.quotes, isEmpty, reason: 'the price bound excludes both');
-    expect(set.unpriced, 1, reason: 'only the row without a number is unpriced');
+    expect(set.unpriced, 0,
+        reason: 'a price-less row is rejected before candidate filtering');
   });
 }

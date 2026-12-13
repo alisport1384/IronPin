@@ -141,12 +141,10 @@ void main() {
     });
 
     test('the phone number resolves the city when no address is written', () {
-      final rows = Searcher.process(
-              analyze('''ورق گالوانیزه ضخامت 2
-قیمت : 61,300 تومان
+      final rows = Searcher.process(analyze('''ورق گالوانیزه ضخامت 2
+قیمت هر کیلو : 61,300 تومان
 تلفن: 051-38430000''', published: now, image: true, confidence: 0.8),
-              now: now,
-              windowDays: 30)
+              now: now, windowDays: 30)
           .quotes;
       expect(rows.length, 1);
       expect(rows.single.sellerCity, 'مشهد');
@@ -156,7 +154,7 @@ void main() {
     test('a disagreement between map and phone is recorded, not hidden', () {
       final rows = Searcher.process(
               analyze('''نبشی 100x10
-قیمت : 55,000 تومان
+قیمت هر کیلو : 55,000 تومان
 تلفن: 051-38430000
 https://www.google.com/maps/place/Isfahan/@32.65,51.66,12z''',
                   published: now, image: true, confidence: 0.8),
@@ -170,7 +168,7 @@ https://www.google.com/maps/place/Isfahan/@32.65,51.66,12z''',
 
     test('a low OCR confidence keeps the row but marks the digits', () {
       final rows = Searcher.process(
-              analyze('میلگرد سایز 16 A3\nقیمت : 42,500 تومان',
+              analyze('میلگرد سایز 16 A3\nقیمت هر کیلو : 42,500 تومان',
                   published: now, image: true, confidence: 0.4),
               now: now,
               windowDays: 30)
@@ -191,18 +189,18 @@ https://www.google.com/maps/place/Isfahan/@32.65,51.66,12z''',
 
   group('searcher rules', () {
     test('rows outside the parent window are dropped', () {
-      final old = analyze('میلگرد سایز 16 A3\nقیمت : 42,500 تومان',
+      final old = analyze('میلگرد سایز 16 A3\nقیمت هر کیلو : 42,500 تومان',
           published: DateTime.utc(2026, 8, 1));
-      final result =
-          Searcher.process(old, now: now, windowDays: 30);
+      final result = Searcher.process(old, now: now, windowDays: 30);
       expect(result.quotes, isEmpty);
       expect(result.outOfWindow, 1);
     });
 
     test('the same offer twice becomes one row', () {
       final rows = [
-        ...analyze('میلگرد سایز 16 A3\nقیمت : 42,500 تومان', published: now),
-        ...analyze('میلگرد سایز 16 A3\nقیمت : 42,500 تومان',
+        ...analyze('میلگرد سایز 16 A3\nقیمت هر کیلو : 42,500 تومان',
+            published: now),
+        ...analyze('میلگرد سایز 16 A3\nقیمت هر کیلو : 42,500 تومان',
             published: now, endpoint: 'other-source'),
       ];
       final result = Searcher.process(rows, now: now, windowDays: 30);
@@ -221,33 +219,38 @@ https://www.google.com/maps/place/Isfahan/@32.65,51.66,12z''',
 
     test('rows are ordered by family, then product, then city', () {
       final rows = Searcher.process([
-        ...analyze('تیرآهن 18 IPE\nقیمت : 38,900 تومان', published: now),
-        ...analyze('میلگرد سایز 16 A3\nقیمت : 42,500 تومان', published: now),
-      ], now: now, windowDays: 30).quotes;
+        ...analyze('تیرآهن 18 IPE\nقیمت هر کیلو : 38,900 تومان',
+            published: now),
+        ...analyze('میلگرد سایز 16 A3\nقیمت هر کیلو : 42,500 تومان',
+            published: now),
+      ], now: now, windowDays: 30)
+          .quotes;
       expect(rows.first.title, contains('میلگرد'));
       expect(rows.last.title, contains('تیرآهن'));
     });
 
     test('each family knows the features it needs', () {
       final rows = Searcher.process(
-          analyze('میلگرد آجدار سایز 16\nقیمت : 42,500 تومان',
-              published: now),
-          now: now,
-          windowDays: 30).quotes;
+              analyze('میلگرد آجدار سایز 16\nقیمت هر کیلو : 42,500 تومان',
+                  published: now),
+              now: now,
+              windowDays: 30)
+          .quotes;
       expect(rows.single.details['خانواده محصول'], 'میلگرد');
       expect(rows.single.details['نقص مشخصات'], contains('گرید'));
     });
 
     test('counts are grouped by product family', () {
       final result = Searcher.process([
-        ...analyze('میلگرد سایز 16 A3\nقیمت : 42,500 تومان', published: now),
-        ...analyze('تیرآهن 18 IPE\nقیمت : 38,900 تومان', published: now),
+        ...analyze('میلگرد سایز 16 A3\nقیمت هر کیلو : 42,500 تومان',
+            published: now),
+        ...analyze('تیرآهن 18 IPE\nقیمت هر کیلو : 38,900 تومان',
+            published: now),
       ], now: now, windowDays: 30);
       expect(result.categories['میلگرد'], 1);
       expect(result.categories['تیرآهن'], 1);
     });
   });
-
 
   group('the reported Eitaa screenshot', () {
     // Exactly what Tesseract returned for the user's picture, Persian caption
@@ -280,9 +283,9 @@ https://www.google.com/maps/place/Isfahan/@32.65,51.66,12z''',
       final cleaned = Searcher.cleanOcrText(ocrRaw);
       expect(landlineCityIn(cleaned), 'تهران');
       final rows = Searcher.process(
-          analyze(cleaned, published: now, image: true, confidence: 0.45),
-          now: now,
-          windowDays: 30)
+              analyze(cleaned, published: now, image: true, confidence: 0.45),
+              now: now,
+              windowDays: 30)
           .quotes;
       // The thumbnail of the price table is not readable at that size, so no
       // price row is invented — but the picture is still explained.
@@ -298,13 +301,13 @@ https://www.google.com/maps/place/Isfahan/@32.65,51.66,12z''',
       const text = '''قیمت میلگرد
 19 #آبان 1405
 میلگرد آجدار سایز 16 A3
-11,890,000 تومان
+11,890,000 تومان هر کیلو
 تلفن: 021-91323000
 https://maps.app.goo.gl/KyKq5e2b7vrHCjxb9''';
       final rows = Searcher.process(
-          analyze(text, published: now, image: true, confidence: 0.82),
-          now: now,
-          windowDays: 30)
+              analyze(text, published: now, image: true, confidence: 0.82),
+              now: now,
+              windowDays: 30)
           .quotes;
       final priced = rows.where((q) => q.amount == 11890000).toList();
       expect(priced.length, 1);

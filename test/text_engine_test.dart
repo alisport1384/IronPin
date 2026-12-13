@@ -85,7 +85,8 @@ void main() {
     expect(r.amount, null);
     expect(r.currency, 'نامشخص');
     expect(r.details['مبلغ استخراج‌شده'], '123,050');
-    expect((MarketFilter()..recentWeek = true).apply([r], now).length, 1);
+    expect((MarketFilter()..recentWeek = true).apply([r], now), isEmpty,
+        reason: 'the raw amount has no explicit price unit');
   });
   test('price date wins over fresh re-publication', () {
     final r =
@@ -118,11 +119,12 @@ void main() {
         false);
   });
   test('7x24h inclusive boundary and newest across unrelated groups', () {
-    final old = analyze('میلگرد 16 125,000 تومان',
+    final old = analyze('میلگرد 16 125,000 تومان هر کیلو',
             published: now.subtract(const Duration(days: 7)))
         .single;
     final fresh =
-        analyze('ورق ضخامت 8 قیمت 130,000 تومان', published: now).single;
+        analyze('ورق ضخامت 8 قیمت 130,000 تومان هر کیلو', published: now)
+            .single;
     final tooOld = analyze('میلگرد 18 125,000 تومان',
             published: now.subtract(const Duration(days: 7, seconds: 1)))
         .single;

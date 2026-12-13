@@ -51,10 +51,14 @@ void main() {
           reason: query);
     }
   });
-  test('iron feedstocks classify separately and compare by published type and basis', () {
-    expect(ProductText.category('قیمت گندله آهن 12000 تومان هر تن'), 'مواد اولیه فولاد');
+  test(
+      'iron feedstocks classify separately and compare by published type and basis',
+      () {
+    expect(ProductText.category('قیمت گندله آهن 12000 تومان هر تن'),
+        'مواد اولیه فولاد');
     final base = row('feed', 'گندله آهن 67 درصد قیمت 12000 تومان',
-        category: 'مواد اولیه فولاد', details: {
+        category: 'مواد اولیه فولاد',
+        details: {
           'نوع': 'گندله',
           'آنالیز شیمیایی': 'آهن کل 67%',
           'مبنای فروش': 'تن',
@@ -135,11 +139,12 @@ void main() {
         now);
     expect(rows.where((q) => q.hasTextAmount).length, greaterThanOrEqualTo(16));
     final found = (MarketFilter()..query = 'ورق 3').apply(rows, now);
-    expect(found.length, 3);
+    expect(found, isEmpty,
+        reason:
+            'a price with no stated sale unit is not displayed as an offer');
     expect(
-        found.every((q) => q.currency == 'ریال' && q.unit == 'unknown'), true);
-    expect(found.map((q) => q.amount).toSet(), {470000, 465000});
-    expect(found.every((q) => q.details['تحلیل خودکار'] == 'محلی v2'), true);
+        rows.every((q) => q.currency == 'ریال' && q.unit == 'unknown'), true);
+    expect(rows.every((q) => q.hasTextAmount), true);
     expect(
         (MarketFilter()
               ..recentWeek = true

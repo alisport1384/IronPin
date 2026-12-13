@@ -103,11 +103,11 @@ void main() {
             .id,
         'a');
   });
-  test('no price is not zero and not ranked', () {
+  test('no price stays excluded even when includeUnpriced is enabled', () {
     final f = MarketFilter();
     expect(f.apply([quote('a', null)], now), isEmpty);
     f.includeUnpriced = true;
-    expect(f.apply([quote('a', null)], now).length, 1);
+    expect(f.apply([quote('a', null)], now), isEmpty);
   });
   test('category material search filters', () {
     final f = MarketFilter()

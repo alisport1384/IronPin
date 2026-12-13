@@ -109,11 +109,7 @@ void main() {
     ]);
     final session = RangeSession(store);
     final narrow = await session.confirm(
-        family: 'ورق',
-        fields: const {},
-        basis: '',
-        city: '',
-        at: now);
+        family: 'ورق', fields: const {}, basis: '', city: '', at: now);
     expect(narrow.result.announcements.map((q) => q.id), ['w1']);
     final wide = await session.confirm(
         family: 'ورق',
@@ -125,7 +121,7 @@ void main() {
     expect(wide.result.announcements.map((q) => q.id).toSet(), {'w1', 'w2'});
   });
 
-  test('a priced row without a stated unit is offered with its amount', () {
+  test('a priced row without a stated unit is rejected from candidates', () {
     final wire = {
       'endpoint': 'catalog',
       'id': 'u1',
@@ -144,9 +140,7 @@ void main() {
     final found = selectCandidates([wire],
         scope: const CandidateScope(basis: '', query: '', maxAgeDays: 30),
         nowMs: now.millisecondsSinceEpoch);
-    expect(found.wires.length, 1,
-        reason: 'a real amount is a real price, even without a unit');
-    expect(found.unpriced, 0,
-        reason: 'it is not counted as a row without a price');
+    expect(found.wires, isEmpty,
+        reason: 'an unspecified unit is not a valid offer basis');
   });
 }

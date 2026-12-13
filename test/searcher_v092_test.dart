@@ -215,6 +215,23 @@ https://maps.app.goo.gl/AbCdEf123456''');
       expect(Searcher.process(rows, now: now, windowDays: 30).quotes, isEmpty);
     });
 
+    test('a stated unit cannot make a price-less item eligible', () {
+      final quote = Quote(
+        id: 'no-price',
+        endpoint: 'manual',
+        seller: 'seller',
+        title: 'میلگرد 16 A3',
+        category: 'میلگرد',
+        unit: 'kg',
+        amount: null,
+        sourceUrl: 'https://example.com',
+        sourceDateRaw: '2026-11-11T08:00:00Z',
+        fetchedAt: now,
+      );
+      expect(
+          Searcher.process([quote], now: now, windowDays: 30).quotes, isEmpty);
+    });
+
     test('explicit per-piece basis is accepted without branch-weight data', () {
       final rows = post('میلگرد 16 A3 قیمت 42,300 تومان هر شاخه');
       final result = Searcher.process(rows, now: now, windowDays: 30);

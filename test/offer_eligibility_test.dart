@@ -30,6 +30,7 @@ void main() {
     expect(_offer(unit: 'unknown', pieceKg: 12).isEligibleOffer, isTrue);
     expect(_offer(amount: null).isEligibleOffer, isFalse);
     expect(_offer(amount: 0).isEligibleOffer, isFalse);
+    expect(_offer(amount: null, unit: 'kg').isEligibleOffer, isFalse);
     expect(_offer(unit: 'unknown').isEligibleOffer, isFalse);
   });
 
