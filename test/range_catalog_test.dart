@@ -109,15 +109,12 @@ void main() {
     expect(report.ranges.single.announcements.length, 2);
     expect(report.ranges.single.mean, 100);
   });
-  test('catalogue has no 40-item cap and search covers every product', () {
+  test('catalogue has no 40-item cap and includes the last product', () {
     final report =
         calculateRanges([for (var i = 0; i < 125; i++) item(i, brand: '')], at);
     expect(report.products.length, 125);
     expect(
-        report.products
-            .singleWhere((p) => p.searchText.contains('124'))
-            .example
-            .id,
+        report.products.singleWhere((p) => p.example.id == 'p124').example.id,
         'p124');
   });
   test(

@@ -24,15 +24,15 @@ import 'package:ironpin/domain/market.dart';
 import 'package:ironpin/domain/searcher.dart';
 
 String _jalali(DateTime d) {
-  final j = Jalali.fromDateTime(
-      d.toUtc().add(const Duration(hours: 3, minutes: 30)));
+  final j =
+      Jalali.fromDateTime(d.toUtc().add(const Duration(hours: 3, minutes: 30)));
   return '${j.year}/${j.month.toString().padLeft(2, '0')}/'
       '${j.day.toString().padLeft(2, '0')}';
 }
 
 /// One public post, in the markup the existing channel tests use.
 String _post(int id, DateTime day, int size, int price) =>
-    '<article><p>${_jalali(day)}</p><p>میلگرد $size : $price تومان</p>'
+    '<article><p>${_jalali(day)}</p><p>میلگرد $size : $price تومان هر کیلو</p>'
     '<a href="/s/steel/$id">10:30</a></article>';
 
 Future<int> _count(MarketStore s, String sql) async =>
@@ -42,8 +42,8 @@ Future<int> _count(MarketStore s, String sql) async =>
 Future<bool> _scan(MarketStore store, SourceEndpoint e, String body,
     {int windowDays = 30}) async {
   final client = SourceClient(
-      client: MockClient(
-          (_) async => http.Response.bytes(utf8.encode(body), 200)));
+      client:
+          MockClient((_) async => http.Response.bytes(utf8.encode(body), 200)));
   final fetched = await client.fetch(e, windowDays: windowDays);
   final found =
       Searcher.process(fetched, now: DateTime.now(), windowDays: windowDays);
@@ -91,7 +91,8 @@ void main() {
 
     expect((await store.latest()).length, 7, reason: 'was 2 before v0.9.28');
     expect(await store.latestCount(), 7);
-    expect(await _count(store, 'SELECT COUNT(*) FROM latest WHERE active=0'), 0);
+    expect(
+        await _count(store, 'SELECT COUNT(*) FROM latest WHERE active=0'), 0);
     expect(await store.historyCount(), 7);
   });
 

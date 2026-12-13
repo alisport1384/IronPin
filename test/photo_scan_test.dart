@@ -31,35 +31,36 @@ class FakeOcr implements OcrEngine {
 
 /// A post that carries nothing but a picture, exactly as the reader builds it.
 Quote photoOnlyPost(String url) => TextPriceEngine.analyze(
-    text: 'لیست قیمت',
-    endpoint: 'telegram-shahrahan',
-    seller: 'کانال',
-    sellerCity: 'نامشخص',
-    sourceUrl: 'https://t.me/shahrahan/12',
-    fetchedAt: now,
-    postId: 'shahrahan/12',
-    publishedAt: now,
-    image: true,
-    photoUrl: url).first;
+        text: 'لیست قیمت',
+        endpoint: 'telegram-shahrahan',
+        seller: 'کانال',
+        sellerCity: 'نامشخص',
+        sourceUrl: 'https://t.me/shahrahan/12',
+        fetchedAt: now,
+        postId: 'shahrahan/12',
+        publishedAt: now,
+        image: true,
+        photoUrl: url)
+    .first;
 
 void main() {
   const priceList = '''
 قیمت میلگرد
 #میلگرد
 میلگرد آجدار سایز 16 A3
-11,890,000 تومان
+11,890,000 تومان هر شاخه
 تلفن: 021-91323000''';
 
   test('a picture the post published is read automatically, no manual pick',
       () async {
     final ocr = FakeOcr(priceList);
     final scanner = PhotoScanner(
-        client: MockClient((request) async =>
-            http.Response.bytes([0xFF, 0xD8, 0xFF, 0xE0], 200,
-                headers: {'content-type': 'image/jpeg'})),
+        client: MockClient((request) async => http.Response.bytes(
+            [0xFF, 0xD8, 0xFF, 0xE0], 200,
+            headers: {'content-type': 'image/jpeg'})),
         engine: ocr);
-    final batch = await readPostPhotos(
-        [photoOnlyPost('https://cdn/x.jpg')], scanner);
+    final batch =
+        await readPostPhotos([photoOnlyPost('https://cdn/x.jpg')], scanner);
     expect(ocr.calls, 1);
     expect(batch.read, 1);
     // The rows the picture produced then go through the ordinary searcher.
@@ -69,7 +70,8 @@ void main() {
     expect(priced.first.sellerCity, 'تهران');
     expect(priced.first.details['پیوست تصویر'], 'https://cdn/x.jpg');
     // The reader hands the full text to the searcher as evidence…
-    expect(batch.rows.any((q) => (q.details['متن OCR'] ?? '').contains('میلگرد')),
+    expect(
+        batch.rows.any((q) => (q.details['متن OCR'] ?? '').contains('میلگرد')),
         true);
     // …and the searcher stores the item, not the text (0.9.2).
     expect(found.quotes.any((q) => q.details.containsKey('متن OCR')), false);
@@ -77,8 +79,8 @@ void main() {
 
   test('an unreadable picture keeps the post and records why', () async {
     final scanner = PhotoScanner(
-        client: MockClient((request) async => http.Response.bytes(
-            [0x00], 200, headers: {'content-type': 'image/jpeg'})),
+        client: MockClient((request) async => http.Response.bytes([0x00], 200,
+            headers: {'content-type': 'image/jpeg'})),
         engine: FakeOcr(''));
     final batch =
         await readPostPhotos([photoOnlyPost('https://cdn/y.jpg')], scanner);
@@ -108,7 +110,8 @@ void main() {
     final batch =
         await readPostPhotos([photoOnlyPost('https://cdn/w.jpg')], scanner);
     expect(requests, 0);
-    expect(batch.rows.single.details['خواندن تصویر'], contains('در دسترس نیست'));
+    expect(
+        batch.rows.single.details['خواندن تصویر'], contains('در دسترس نیست'));
   });
 
   test('the reader finds the picture a post carries', () {

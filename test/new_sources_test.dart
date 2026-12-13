@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ironpin/data/sources.dart';
 import 'package:ironpin/domain/market.dart';
-import 'package:ironpin/domain/text_engine.dart';
 
 void main() {
   final now = DateTime.utc(2026, 11, 6, 10);
@@ -24,38 +23,26 @@ void main() {
     expect(publicChannel('https://t.me/unreviewed_channel')!.defaultEnabled,
         false);
   });
-  test(
-      'actual newly found Ghanbari sheets include three recent exact thickness 3 rows',
-      () {
+  test('Ghanbari sheet rows without a sale unit are not shown as offers', () {
     final rows = parse('telegram-ghanbari', 'ghanbari_sheets_observed');
     final found = (MarketFilter()
           ..query = 'ورق3 مشهد'
           ..recentWeek = true)
         .apply(rows, now);
-    expect(found.length, 3);
-    expect(
-        found
-            .map((q) =>
-                TextPriceEngine.money(q.details['مبلغ استخراج‌شده'] ?? ''))
-            .toSet(),
-        {1850000, 1870000});
-    expect(found.every((q) => q.priceFor('kg') == null), true);
-    expect(found.every((q) => q.details['تحلیل خودکار'] == 'محلی v2'), true);
+    expect(found, isEmpty);
+    expect(rows.where((q) => q.hasTextAmount), isNotEmpty);
+    expect(rows.every((q) => q.unit == 'unknown'), true);
   });
-  test(
-      'real Khabazzade grouped sizes remain grouped and searchable without invented currency',
+  test('Khabazzade grouped sizes without a sale unit are not shown as offers',
       () {
     final rows = parse('telegram-khabazzade', 'khabazzade_observed');
     final found = (MarketFilter()
           ..query = 'میلگرد16 مشهد'
           ..recentWeek = true)
         .apply(rows, now);
-    expect(found.length, 1);
-    expect(
-        TextPriceEngine.money(found.single.details['مبلغ استخراج‌شده'] ?? ''),
-        123500);
-    expect(found.single.currency, 'نامشخص');
-    expect(found.single.priceFor('kg'), isNull);
+    expect(found, isEmpty);
+    expect(rows.where((q) => q.hasTextAmount), isNotEmpty);
+    expect(rows.every((q) => q.unit == 'unknown'), true);
   });
   test(
       'new product-price-date table works without unit column and preserves individual old dates',

@@ -143,9 +143,7 @@ void main() {
         c = row('c', 900);
     expect(run([a, b, c]).ranges.single.mean, 400);
   });
-  test(
-      'different price units remain separate; unknown unit/currency/unpriced remain visible',
-      () {
+  test('only offers with known units remain; valid units stay separate', () {
     final r = run([
       row('kg', 100),
       row('sheet', 900, unit: 'sheet'),
@@ -153,7 +151,7 @@ void main() {
       row('unknownCurrency', 400, currency: 'نامشخص'),
       row('contact', null)
     ]);
-    expect(r.announcements.length, 5);
+    expect(r.announcements.length, 3);
     expect(r.ranges.map((r) => r.basis).toSet(), {'kg', 'sheet'});
     expect(r.ranges.singleWhere((r) => r.basis == 'kg').mean, 100);
     expect(r.excluded.values.reduce((a, b) => a + b), 3);

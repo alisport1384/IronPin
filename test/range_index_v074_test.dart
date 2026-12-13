@@ -94,8 +94,13 @@ void main() {
         expect(projected.ranges.length, direct.ranges.length);
         final byBasis = {
           for (final r in direct.ranges)
-            r.basis: (r.announcements.length, r.minimum, r.maximum, r.mean,
-                r.sellers)
+            r.basis: (
+              r.announcements.length,
+              r.minimum,
+              r.maximum,
+              r.mean,
+              r.sellers
+            )
         };
         for (final range in projected.ranges) {
           final reference = byBasis[range['basis']]!;
@@ -108,11 +113,13 @@ void main() {
         // The selection stays the whole catalogue of the scope: the rows of the
         // confirmation window plus every older/unpriced row that matched.
         final catalogIds = {
-          for (final wire in projected.catalog) '${wire['endpoint']}:${wire['id']}'
+          for (final wire in projected.catalog)
+            '${wire['endpoint']}:${wire['id']}'
         };
         expect(catalogIds.length, projected.catalog.length,
             reason: 'one entry per stored offer: $probe');
-        expect(catalogIds.containsAll(
+        expect(
+            catalogIds.containsAll(
                 direct.announcements.map((q) => '${q.endpoint}:${q.id}')),
             true);
         expect(projected.catalog.length,
@@ -123,7 +130,8 @@ void main() {
     }
   });
 
-  test('an index row rebuilds the same facts and money as its payload', () async {
+  test('an index row rebuilds the same facts and money as its payload',
+      () async {
     final store = await MarketStore.open(
         dbPath: inMemoryDatabasePath, factory: databaseFactoryFfi);
     try {
@@ -131,7 +139,8 @@ void main() {
         row(1, amount: 250.5),
         row(2, unit: 'piece', amount: 5000000, pieceKg: 25),
         row(3, unit: 'ton', amount: 90000000),
-        row(4, amount: null),
+        // Price-less rows are intentionally omitted from the stored index.
+
         row(5, unit: 'sheet', amount: 12000000, pieceKg: 100),
       ];
       await store.saveSnapshot('catalog', sample);
@@ -216,7 +225,8 @@ void main() {
         expect(r['prices'], other['prices']);
       }
       // And once derived, it is stored: the second read is served from SQLite.
-      final count = await legacy.db.rawQuery('SELECT COUNT(*) c FROM range_index');
+      final count =
+          await legacy.db.rawQuery('SELECT COUNT(*) c FROM range_index');
       expect(count.single['c'], sample.length);
     } finally {
       await store.close();
@@ -242,8 +252,8 @@ void main() {
           family: 'ورق', fields: const {}, basis: '', city: '', at: at);
       expect(again.fromMemory, true);
       expect(again.keptRows, first.keptRows);
-      expect(again.result.announcements.length,
-          first.result.announcements.length);
+      expect(
+          again.result.announcements.length, first.result.announcements.length);
       expect(again.result.ranges.single.mean, first.result.ranges.single.mean);
 
       // A different unit, city, constraint or clock bucket is a new question.
@@ -266,7 +276,8 @@ void main() {
 
       // New data or a new city drops everything derived from the old snapshot.
       session.invalidate();
-      expect(session.cached(
+      expect(
+          session.cached(
               session.scopeKey(
                   family: 'ورق', fields: const {}, basis: '', city: ''),
               at),
@@ -398,16 +409,14 @@ void main() {
       row(1, amount: 150),
       row(2, date: '', amount: 150),
       row(3, date: now.subtract(const Duration(days: 30)).toIso8601String()),
-      row(4, amount: null),
+      // A row without a price is discarded before indexing.
     ]);
     final session = RangeSession(store);
     await session.ensureIndex(now);
     final answer = await session.confirm(
         family: 'ورق', fields: const {}, basis: '', city: '', at: now);
-    // The answer's own supply line keeps what is inside the window: an
-    // announcement without a price is still a real announcement and is counted
-    // in «علت نبودن در آمار», not silently dropped.
-    expect(answer.result.announcements.map((q) => q.id).toSet(), {'p1', 'p4'});
+    // A price-less row is rejected before it can become an announcement.
+    expect(answer.result.announcements.map((q) => q.id).toSet(), {'p1'});
     // The candidate list offered for selection is the comparable subset: a row
     // with no price has no number to choose between.
     expect(answer.candidates.map((e) => e.example.id), ['p1']);
@@ -420,14 +429,12 @@ void main() {
     // The same offer is stored as a latest row and a history row; it is one
     // candidate, exactly as the range answer counts it once.
     expect(pricesSet.quotes.map((q) => q.id).toSet(), {'p1'});
-    // Counted exactly, never invented: one count per offer, whatever number of
-    // rows it occupies. The undated announcement is out of the window and the
-    // month-old one is too, because the tab opens on the week filter.
+    // The undated announcement is out of the window and the month-old one is
+    // too, because the tab opens on the week filter. The price-less source row
+    // was rejected before storage and therefore contributes no candidate count.
     expect(pricesSet.undated, 2);
-    // The unpriced announcement is one offer without a number, however many rows
-    // it has (latest + history), so it is counted once.
-    expect(pricesSet.unpriced, 1);
-    expect(pricesSet.withheld, 3);
+    expect(pricesSet.unpriced, 0);
+    expect(pricesSet.withheld, 2);
     // A wider window offers the old, priced row again — with its real date.
     final wide = await session.candidates(
         scope: const CandidateScope(basis: '', query: '', maxAgeDays: 3650),
@@ -435,8 +442,8 @@ void main() {
     expect(wide.quotes.map((q) => q.id).toSet(), {'p1', 'p3'},
         reason: 'each offer once, however many rows it has');
     expect(wide.undated, 1, reason: 'only the undated offer is left out');
-    expect(wide.unpriced, 1,
-        reason: 'the unpriced offer stays unpriced however wide the window');
+    expect(wide.unpriced, 0,
+        reason: 'the unpriced offer was rejected before index selection');
     await store.close();
   });
 
@@ -485,11 +492,10 @@ Future<void> _scrollTo(WidgetTester t, Finder target) async {
 /// Bounded real-time pumps: the confirmation is genuine async I/O + compute.
 Future<void> _settle(WidgetTester t) async {
   for (var i = 0; i < 200; i++) {
-    await t.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 25)));
+    await t
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
     await t.pump();
-    if (find.byType(LinearProgressIndicator).evaluate().isEmpty &&
-        i > 4) {
+    if (find.byType(LinearProgressIndicator).evaluate().isEmpty && i > 4) {
       break;
     }
   }

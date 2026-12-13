@@ -36,15 +36,14 @@ Quote plate(int n,
         amount: amount,
         unit: 'kg',
         currency: 'تومان',
-        sourceDateRaw:
-            now.subtract(const Duration(hours: 1)).toIso8601String(),
+        sourceDateRaw: now.subtract(const Duration(hours: 1)).toIso8601String(),
         fetchedAt: now,
         sourceUrl: 'https://example.com/$n');
 
 Future<void> _settle(WidgetTester t) async {
   for (var i = 0; i < 120; i++) {
-    await t.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 25)));
+    await t
+        .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
     await t.pump();
     if (find.byType(LinearProgressIndicator).evaluate().isEmpty) break;
   }
@@ -88,8 +87,7 @@ void main() {
     // The cards live below the fold: scroll them into the built tree
     // first — a SliverList only creates elements for what the viewport
     // (plus its cache) can reach.
-    await t.scrollUntilVisible(
-        find.textContaining('شاخص‌های همین کالا'), 250,
+    await t.scrollUntilVisible(find.textContaining('شاخص‌های همین کالا'), 250,
         scrollable: find.byType(Scrollable).first);
     await t.pumpAndSettle();
     // The cards sit below the fold of the test viewport; presence is
@@ -100,20 +98,19 @@ void main() {
     expect(built('بالاترین: '), findsNWidgets(2));
     expect(built('پایین‌ترین: '), findsNWidgets(2));
     // هر کارت عددِ همان کالا را نشان می‌دهد.
-    expect(find.text('۱۰۰ تومان / کیلوگرم', skipOffstage: false),
-        findsOneWidget,
+    expect(
+        find.text('۱۰۰ تومان / کیلوگرم', skipOffstage: false), findsOneWidget,
         reason: 'the primary line of the 3-mil card — the indicator rows '
             'carry longer texts and do not match exactly');
-    expect(find.text('۲۰۰ تومان / کیلوگرم', skipOffstage: false),
-        findsOneWidget);
-    // کالای بی‌قیمت کارت و کاندید ندارد، اما در اعلام‌ها شمرده می‌شود.
+    expect(
+        find.text('۲۰۰ تومان / کیلوگرم', skipOffstage: false), findsOneWidget);
+    // The zero-price item was rejected before any announcement card existed.
     expect(built('نمایش کاندیدها'), findsNWidgets(2));
-    expect(built('۱ اعلام بدون قیمت نمایش داده نمی‌شود'), findsOneWidget);
+    expect(built('اعلام بدون قیمت نمایش داده نمی‌شود'), findsNothing);
     expect(t.takeException(), isNull);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  test('قیمت صفر قیمت نیست: شمرده می‌شود اما هرگز قیمت نمی‌شود (باگ B)',
-      () {
+  test('قیمت صفر قیمت نیست: پیش از ساخت اعلام رد می‌شود (باگ B)', () {
     final zero = plate(9, thickness: '3', amount: 0);
     final real = plate(10, thickness: '3', amount: 150);
     final r = calculateProductRange({
@@ -121,19 +118,16 @@ void main() {
       'query': const ProductRangeQuery('ورق'),
       'now': now,
     });
-    // هر دو اعلام می‌مانند...
-    expect(r.announcements.length, 2);
-    // ...اما آمار فقط از ردیفِ واقعی ساخته می‌شود.
+    // The zero-price row is not an offer and does not enter announcements.
+    expect(r.announcements.length, 1);
+    // Statistics are built from the one complete, priced row.
     expect(r.ranges.single.mean, 150);
     expect(r.ranges.single.announcements.single.id, 'p10');
-    expect(
-        r.excluded['نمایش در اعلام‌ها؛ مبلغ/ارز/واحد یا تبدیل معتبر برای آمار '
-            'ندارد'],
-        1);
+    expect(r.excluded['بدون قیمت، وزن یا واحد معتبر'], 1);
     // متنِ قیمتِ کاندید برای صفر هم «بدون قیمت» است، نه «۰».
-    final text = candidatePriceText(
-        CatalogueItem('k', RowFacts.ofQuote(zero).toWire(), now,
-            counted: false));
+    final text = candidatePriceText(CatalogueItem(
+        'k', RowFacts.ofQuote(zero).toWire(), now,
+        counted: false));
     expect(text, 'بدون قیمت');
   });
 }
