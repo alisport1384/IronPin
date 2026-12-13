@@ -491,7 +491,14 @@ class Quote {
       [pieceKg, lengthM, areaM2, kgm]
           .any((value) => value != null && value.isFinite && value > 0);
 
-  bool get isEligibleOffer => hasUsableOfferPrice && hasUsableOfferMeasure;
+  /// Sheet («ورق») offers are only actionable when their thickness is known;
+  /// for other product families thickness is optional.
+  bool get hasRequiredOfferSpecs =>
+      ProductText.category('$title $category') != 'ورق' ||
+      thicknessLabel.trim().isNotEmpty;
+
+  bool get isEligibleOffer =>
+      hasUsableOfferPrice && hasUsableOfferMeasure && hasRequiredOfferSpecs;
 
   /// If a stored raw text amount holds a without-VAT / with-VAT pair (1.10x),
   /// returns the base (without-VAT) numeric amount so the user always sees a

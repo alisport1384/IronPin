@@ -85,10 +85,12 @@ class _SourcesPageState extends State<SourcesPage> {
           ? null
           : _groups?[_endpointId];
 
-  void _resetEndpoint(String? id) {
+  void _resetEndpoint(String? id, {bool clearFilters = true}) {
     _endpointId = id;
-    _fields.clear();
-    _search.clear();
+    if (clearFilters) {
+      _fields.clear();
+      _search.clear();
+    }
     _rows = _showAllSources && id == null ? _allRows : _groups?[id] ?? const [];
   }
 
@@ -96,10 +98,9 @@ class _SourcesPageState extends State<SourcesPage> {
     setState(() {
       _cancel();
       _showAllSources = value;
-      _endpointId = null;
-      _fields.clear();
-      _search.clear();
-      _rows = value ? _allRows : const [];
+      final source = _baseRows;
+      _rows = source ?? const [];
+      if (source != null) _applyFilters();
     });
   }
 
@@ -148,15 +149,12 @@ class _SourcesPageState extends State<SourcesPage> {
       _groups = groups;
       _names = names;
       _allRows = allRows;
-      if (_showAllSources) {
-        _endpointId = null;
-        _rows = _allRows;
-      } else if (!groups.containsKey(_endpointId)) {
+      if (!_showAllSources && !groups.containsKey(_endpointId)) {
         _resetEndpoint(null);
-      } else {
-        _applyFilters();
       }
+      _rows = _baseRows ?? const [];
     });
+    if (_showAllSources || _endpointId != null) _applyFilters();
   }
 
   void _selectEndpoint(String id) {
@@ -164,7 +162,8 @@ class _SourcesPageState extends State<SourcesPage> {
     setState(() {
       _cancel();
       _showAllSources = false;
-      _resetEndpoint(id);
+      _resetEndpoint(id, clearFilters: false);
+      _applyFilters();
     });
   }
 
@@ -391,6 +390,9 @@ class _SourcesPageState extends State<SourcesPage> {
 
   Widget _quoteCard(Quote q) {
     final facts = _facts(q);
+    if (q.thicknessLabel.trim().isNotEmpty) {
+      facts.putIfAbsent('ضخامت', () => q.thicknessLabel.trim());
+    }
     final rawAmount = q.details['مبلغ استخراج‌شده'] ?? '';
     final announced = q.amount;
     final amount = announced != null && announced.isFinite && announced > 0

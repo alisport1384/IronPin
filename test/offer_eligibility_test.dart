@@ -6,14 +6,18 @@ Quote _offer({
   String id = 'offer',
   double? amount = 100,
   String unit = 'kg',
+  String title = 'میلگرد 16 A3',
+  String category = 'میلگرد',
+  String? thickness,
   double? pieceKg,
 }) =>
     Quote(
       id: id,
       endpoint: 'source',
       seller: 'seller',
-      title: 'میلگرد 16 A3',
-      category: 'میلگرد',
+      title: title,
+      category: category,
+      thickness: thickness,
       unit: unit,
       amount: amount,
       pieceKg: pieceKg,
@@ -32,6 +36,13 @@ void main() {
     expect(_offer(amount: 0).isEligibleOffer, isFalse);
     expect(_offer(amount: null, unit: 'kg').isEligibleOffer, isFalse);
     expect(_offer(unit: 'unknown').isEligibleOffer, isFalse);
+    expect(_offer(title: 'ورق سیاه', category: 'ورق').isEligibleOffer, isFalse);
+    expect(
+        _offer(title: 'ورق سیاه', category: 'ورق', thickness: '3')
+            .isEligibleOffer,
+        isTrue);
+    expect(_offer().hasRequiredOfferSpecs, isTrue,
+        reason: 'thickness is optional outside sheet items');
   });
 
   test('range reports exclude incomplete offers from displayed inputs', () {
