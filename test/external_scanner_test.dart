@@ -36,6 +36,14 @@ void main() {
                 'readable': true,
                 'name': 'فولاد نمونه',
                 'city': 'تهران',
+                'matched_product': 'میلگرد آجدار',
+              },
+              {
+                'key': 'site:local',
+                'url': 'http://127.0.0.1/admin',
+                'kind': 'site',
+                'readable': true,
+                'name': 'local',
               },
               {
                 'key': 'telegram:steel_ch',
@@ -68,12 +76,13 @@ void main() {
     expect(requested?.path, '/api/sources');
     expect(batch.epoch, 2);
     expect(batch.round, 5);
-    expect(batch.totalFromServer, 3);
+    expect(batch.totalFromServer, 4);
     expect(batch.sources.map((e) => e.url).toList(), [
       'https://seller.example/prices',
       'https://t.me/s/steel_ch',
     ]);
     expect(batch.sources.first.parser, 'site-table');
+    expect(batch.sources.first.matchedProduct, 'میلگرد آجدار');
     expect(batch.sources.last.parser, 'telegram');
     client.close();
   });

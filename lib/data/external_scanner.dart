@@ -26,21 +26,30 @@ class ExternalSourceBatch {
 /// from the server. On-device Searcher-1 + OCR then read ONLY these sources
 /// when external mode is active.
 class ExternalScanner {
+  static bool _isSafePublicUri(Uri uri, {required bool requireHttps}) {
+    final host = uri.host.toLowerCase();
+    if (!(uri.scheme == 'https' || (!requireHttps && uri.scheme == 'http')) ||
+        !uri.hasAuthority ||
+        host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasPort ||
+        host == 'localhost' ||
+        host.endsWith('.localhost') ||
+        host.endsWith('.local') ||
+        host.startsWith('[') ||
+        host.contains(':') ||
+        RegExp(r'^[0-9.]+$').hasMatch(host) ||
+        RegExp(r'^(?:127\.|10\.|192\.168\.|169\.254\.|100\.(?:6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|0\.)')
+            .hasMatch(host) ||
+        RegExp(r'^172\.(?:1[6-9]|2[0-9]|3[01])\.').hasMatch(host)) {
+      return false;
+    }
+    return true;
+  }
+
   static Uri normalizeEndpoint(String url) {
     final base = Uri.parse(url.trim());
-    if (base.scheme != 'https' ||
-        !base.hasAuthority ||
-        base.host.isEmpty ||
-        base.userInfo.isNotEmpty ||
-        base.hasPort ||
-        base.host == 'localhost' ||
-        base.host.endsWith('.localhost') ||
-        base.host.endsWith('.local') ||
-        RegExp(r'^(?:127\.|10\.|192\.168\.|169\.254\.|0\.)')
-            .hasMatch(base.host) ||
-        RegExp(r'^172\.(?:1[6-9]|2[0-9]|3[01])\.').hasMatch(base.host) ||
-        base.host == '::1' ||
-        base.host.startsWith('[')) {
+    if (!_isSafePublicUri(base, requireHttps: true)) {
       throw const FormatException('نشانی سرور منابع معتبر نیست.');
     }
     if (base.path.endsWith('/api/sources')) return base;
@@ -105,6 +114,7 @@ class ExternalScanner {
         final rawUrl = (row['url'] as String? ?? '').trim();
         if (rawUrl.isEmpty) continue;
         final kind = (row['kind'] as String? ?? '').trim();
+        final matchedProduct = (row['matched_product'] as String? ?? '').trim();
         final rawCity = (row['city'] as String? ?? '').trim();
         final city = rawCity.isEmpty ? 'نامشخص' : rawCity;
         final name = (row['name'] as String? ?? '').trim();
@@ -112,9 +122,7 @@ class ExternalScanner {
         SourceEndpoint? ep;
         if (kind == 'site') {
           final uri = Uri.tryParse(rawUrl);
-          if (uri == null ||
-              !const {'http', 'https'}.contains(uri.scheme) ||
-              uri.host.isEmpty) {
+          if (uri == null || !_isSafePublicUri(uri, requireHttps: false)) {
             continue;
           }
           ep = SourceEndpoint(
@@ -124,6 +132,7 @@ class ExternalScanner {
             'عمومی',
             'site-table',
             city,
+            matchedProduct: matchedProduct,
           );
         } else {
           ep = publicChannel(

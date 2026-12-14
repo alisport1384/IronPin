@@ -126,3 +126,10 @@
 - هنوز رفع انتها‌به‌انتهای معیارهای قیمت/واحد، شهر، ضخامت و حفاظت snapshot نامعتبر کامل/تأیید نشده است؛ این موارد نیازمند بررسی مسیر parse/eligibility و تست‌های مختص هستند.
 - سرور qwenscanner تاکنون تغییر نکرده؛ Cloudflare token پیوست هنگام verify پاسخ 401 داد، بنابراین deploy عمداً انجام نشده است.
 - وضعیت اعتبارسنجی پس از دریافت فایل دسترسی جدید: Cloudflare token با endpoint رسمی verify HTTP 200؛ GitHub دسترسی به هر دو repo HTTP 200. `flutter analyze --no-pub` موفق (بدون issue) و تست مستقل endpoint نیز موفق شد. اجرای کل تست `external_scanner_test.dart` ناپایدار بود: یک آزمون زمان‌تمام‌شده و خطاهای database_closed پس از آن ثبت شد؛ اجرای کامل باید در CI/محیط پایدار بازبینی شود. تست‌های سرور `npm test` موفق. هنوز commit/push انجام نشده است. Deploy جداست و به‌دلیل نبود تغییر کد server فعلاً انجام نشده.
+
+### 13 — ادامهٔ اصلاحات قرارداد و فیلتر منابع
+- `matched_product` موجود در قرارداد `ironpin-sources-v1` اکنون در `SourceEndpoint` نگه‌داری و برای parser جدول سایت به‌عنوان شاهد عنوان کالا پاس داده می‌شود؛ عنوان‌های هدف‌دار غیرقابل‌طبقه‌بندی دیگر فقط به‌دلیل ناشناخته‌بودن ProductText حذف نمی‌شوند.
+- URL سایت‌های دریافتی نیز از localhost، IPهای خصوصی/loopback/link-local، userinfo و پورت‌های صریح رد می‌شوند؛ تست ورودی loopback و انتقال metadata افزوده/به‌روزرسانی شد.
+- آزمون‌های هدفمند `external_scanner_test` (قرارداد)، `offer_eligibility_test` (قیمت/واحد و ضخامت الزامی ورق)، `source_browser_test` (فیلتر واقعی شهر) موفق شدند؛ `flutter analyze --no-pub` بدون issue. Server `npm test` موفق.
+- کد اجرایی qwenscanner نیازی به تغییر نداشت: API فعلی از قبل `matched_product` برمی‌گرداند و نقش سرور کشف منبع است، نه استخراج قیمت. Deploy سمت سرور در این checkpoint انجام نشده.
+- تغییرات جدید هنوز باید commit/push و CI کامل پس از آن بررسی شود.

@@ -19,9 +19,14 @@ class SourceEndpoint {
   /// source, never a guess from the size of a number, and a row that carries its
   /// own word overrides it. It is recorded on the row as «ارز اعلامی منبع».
   final String defaultCurrency;
+
+  /// Product evidence supplied by the external discovery service, if present.
+  final String matchedProduct;
   const SourceEndpoint(
       this.id, this.name, this.url, this.category, this.parser, this.sellerCity,
-      {this.defaultEnabled = true, this.defaultCurrency = 'نامشخص'});
+      {this.defaultEnabled = true,
+      this.defaultCurrency = 'نامشخص',
+      this.matchedProduct = ''});
 }
 
 const mashhadV072EndpointIds = {
@@ -515,7 +520,8 @@ class SourceParser {
           city: e.sellerCity,
           category: e.category,
           fetchedAt: fetchedAt,
-          headingOwned: true),
+          headingOwned: true,
+          productHint: e.matchedProduct),
       'melal' => melal(e, body, fetchedAt),
       'asre' => asre(e, body, fetchedAt),
       'telegram' => telegram(e, body, fetchedAt),

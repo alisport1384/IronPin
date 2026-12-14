@@ -35,7 +35,8 @@ class PublicTables {
       if (n is Element) {
         if (skipDiffTags) {
           final cls = (n.attributes['class'] ?? '').toLowerCase();
-          if (RegExp(r'\b(?:change|diff|delta|fluctuation|trend|percent|stat)\b')
+          if (RegExp(
+                  r'\b(?:change|diff|delta|fluctuation|trend|percent|stat)\b')
               .hasMatch(cls)) {
             return;
           }
@@ -73,11 +74,9 @@ class PublicTables {
 
     walk(cell);
     // Separate adjacent Latin/Persian digits or glued thousands groups like "1,579,500۱٬۷۳۷٬۰۰۰".
-    var out = sb
-        .toString()
-        .replaceAllMapped(
-            RegExp(r'([0-9])([۰-۹٠-٩])|([۰-۹٠-٩])([0-9])'),
-            (m) => '${m[1] ?? m[3]} ${m[2] ?? m[4]}');
+    var out = sb.toString().replaceAllMapped(
+        RegExp(r'([0-9])([۰-۹٠-٩])|([۰-۹٠-٩])([0-9])'),
+        (m) => '${m[1] ?? m[3]} ${m[2] ?? m[4]}');
     out = latin(out);
     out = out.replaceAllMapped(
         RegExp(r'(\d{1,3}(?:,\d{3})+)(?=\d)'), (m) => '${m[1]} ');
@@ -180,10 +179,12 @@ class PublicTables {
     if (parts.isEmpty) return '';
     final phrase = parts.first
         .replaceFirst(
-            RegExp(r'^(?:(?:جدول|لیست|آخرین)\s+)?قیمت\s+(?:(?:روز|امروز|خرید|فروش)\s+)?'),
+            RegExp(
+                r'^(?:(?:جدول|لیست|آخرین)\s+)?قیمت\s+(?:(?:روز|امروز|خرید|فروش)\s+)?'),
             '')
         .replaceFirst(
-            RegExp(r'\s+(?:امروز|به تفکیک|در بازار|بازار|همه|تمام|کلیه)(?:\s.*)?$'),
+            RegExp(
+                r'\s+(?:امروز|به تفکیک|در بازار|بازار|همه|تمام|کلیه)(?:\s.*)?$'),
             '')
         .trim();
     // A title names its product first («میلگرد 8», «ورق سیاه»). A phrase
@@ -228,7 +229,8 @@ class PublicTables {
       required String category,
       required DateTime fetchedAt,
       bool inlinePriceUnits = false,
-      bool headingOwned = false}) {
+      bool headingOwned = false,
+      String productHint = ''}) {
     final doc = html.parse(body), out = <Quote>[];
     DateTime? precedingDate;
     String rawDate = '', sheetKind = '';
@@ -247,9 +249,8 @@ class PublicTables {
           : '';
       // Of a caption and the heading before the table, the one that says
       // more: «تیرآهن 14» rather than «تیرآهن».
-      final tableOwner = caption.isEmpty || owner.contains(caption)
-          ? owner
-          : caption;
+      final tableOwner =
+          caption.isEmpty || owner.contains(caption) ? owner : caption;
       DateTime? tableDate;
       var tableDateRaw = '';
       if (headingOwned) {
@@ -316,12 +317,14 @@ class PublicTables {
           return i < 0 ? '' : text[i];
         }
 
-        var title = text
-                .where((s) =>
-                    ProductText.category(s).isNotEmpty &&
-                    (category == 'عمومی' ||
-                        ProductText.category(s) == category))
-                .firstOrNull ??
+        final hint = ProductText.normalizeLower(productHint).trim();
+        var title = text.where((s) {
+              final known = ProductText.category(s).isNotEmpty &&
+                  (category == 'عمومی' || ProductText.category(s) == category);
+              final matchesHint = hint.isNotEmpty &&
+                  ProductText.normalizeLower(s).contains(hint);
+              return known || matchesHint;
+            }).firstOrNull ??
             '';
         var titleBasis = '';
         if (headingOwned) {
@@ -338,9 +341,8 @@ class PublicTables {
               if (size.isNotEmpty && !tableOwner.contains(size)) size,
               if (maker.isNotEmpty && !tableOwner.contains(maker)) maker
             ].join(' ');
-            titleBasis = tableOwner == caption
-                ? 'عنوان جدول'
-                : 'سرعنوان پیش از جدول';
+            titleBasis =
+                tableOwner == caption ? 'عنوان جدول' : 'سرعنوان پیش از جدول';
             if (maker.isEmpty) inherited = true;
           }
         }
@@ -386,7 +388,8 @@ class PublicTables {
             ? 'unknown'
             : (TextPriceEngine.priceUnit(priceHeader) != 'unknown'
                 ? TextPriceEngine.priceUnit(priceHeader)
-                : (RegExp(r'واحد\s*وزن|فی\s*وزن|هر\s*کیلو').hasMatch(priceHeader)
+                : (RegExp(r'واحد\s*وزن|فی\s*وزن|هر\s*کیلو')
+                        .hasMatch(priceHeader)
                     ? 'kg'
                     : 'unknown'));
         final baseUnit = cellUnit != 'unknown' ? cellUnit : headerUnit;
@@ -394,12 +397,11 @@ class PublicTables {
         if (approx != null) {
           priceForMoney = approx.chosenText;
         }
-        final inlineCellUnit =
-            (inlinePriceUnits || headingOwned) &&
-                    cellUnit == 'unknown' &&
-                    headerUnit == 'unknown'
-                ? TextPriceEngine.priceUnit(priceForMoney)
-                : 'unknown';
+        final inlineCellUnit = (inlinePriceUnits || headingOwned) &&
+                cellUnit == 'unknown' &&
+                headerUnit == 'unknown'
+            ? TextPriceEngine.priceUnit(priceForMoney)
+            : 'unknown';
         final unit = approx != null && approx.unit != 'unknown'
             ? approx.unit
             : cellUnit != 'unknown'
@@ -429,19 +431,18 @@ class PublicTables {
           final nums = [
             for (final m in prices) TextPriceEngine.money(m[0]!) ?? 0
           ];
-          final sortedIdx = [0, 1, 2]..sort((a, b) => nums[a].compareTo(nums[b]));
+          final sortedIdx = [0, 1, 2]
+            ..sort((a, b) => nums[a].compareTo(nums[b]));
           final small = nums[sortedIdx[0]];
           final mid = nums[sortedIdx[1]];
           final big = nums[sortedIdx[2]];
-          if (small > 0 &&
-              small < mid * 0.25 &&
-              _hasTaxRatio([mid, big])) {
+          if (small > 0 && small < mid * 0.25 && _hasTaxRatio([mid, big])) {
             prices = [prices[sortedIdx[1]], prices[sortedIdx[2]]];
           }
         }
-        final priceNums = [
-          for (final m in prices) TextPriceEngine.money(m[0]!)
-        ].whereType<double>().toList();
+        final priceNums = [for (final m in prices) TextPriceEngine.money(m[0]!)]
+            .whereType<double>()
+            .toList();
         final isTaxPair = _hasTaxRatio(priceNums);
         var taxPairNote = '';
         if (headingOwned && isTaxPair && prices.length == 2) {
@@ -459,10 +460,11 @@ class PublicTables {
                     ? prices.map((m) => m[0]!).join(' ')
                     : priceForMoney)
             .replaceAll('٬', ',');
-        final amount = RegExp(r'استعلام|تماس|ناموجود').hasMatch(priceForMoney) ||
-                prices.length != 1
-            ? null
-            : TextPriceEngine.money(rawPrice);
+        final amount =
+            RegExp(r'استعلام|تماس|ناموجود').hasMatch(priceForMoney) ||
+                    prices.length != 1
+                ? null
+                : TextPriceEngine.money(rawPrice);
         final valid = amount != null && amount.isFinite && amount > 0;
         final thicknessRaw = field('ضخامت');
         final thickness = number(thicknessRaw)?.toString() ?? spec.thickness;
