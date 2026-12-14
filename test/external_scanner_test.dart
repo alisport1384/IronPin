@@ -108,8 +108,7 @@ void main() {
             headers: {'content-type': 'application/json'});
       }
       if (request.url.toString() == 'https://seller.example/prices') {
-        return http.Response.bytes(
-            utf8.encode('''
+        return http.Response.bytes(utf8.encode('''
               <!doctype html>
               <html>
               <head><title>لیست قیمت میلگرد | فولاد نمونه</title></head>
@@ -137,9 +136,7 @@ void main() {
                 </table>
               </body>
               </html>
-            '''),
-            200,
-            headers: {'content-type': 'text/html; charset=utf-8'});
+            '''), 200, headers: {'content-type': 'text/html; charset=utf-8'});
       }
       return http.Response('unexpected request', 404);
     });
@@ -154,7 +151,8 @@ void main() {
       ]);
       expect(c.externalTotalSources, 1);
       expect(c.finder.running, isFalse);
-      final expectedId = 'finder-site-${finderHash('https://seller.example/prices')}';
+      final expectedId =
+          'finder-site-${finderHash('https://seller.example/prices')}';
       final saved = await store.latestFor(expectedId);
       expect(saved, isNotEmpty);
       expect(saved.first.amount, 28500);
@@ -165,38 +163,71 @@ void main() {
     }
   });
 
+  test('normalizeEndpoint rejects insecure or local endpoints', () {
+    for (final url in [
+      'http://scanner.example',
+      'https://localhost/api/sources',
+      'https://127.0.0.1/api/sources',
+      'https://192.168.1.2/api/sources',
+      'https://user:pass@scanner.example/api/sources',
+      'https://scanner.example:8443/api/sources',
+    ]) {
+      expect(
+          () => ExternalScanner.normalizeEndpoint(url), throwsFormatException,
+          reason: url);
+    }
+  });
+
+  test('normalizeEndpoint accepts public HTTPS endpoint', () {
+    expect(
+      ExternalScanner.normalizeEndpoint('https://scanner.example').toString(),
+      'https://scanner.example/api/sources',
+    );
+  });
+
   test(
       'planRefreshQueue puts unseen candidates first, skips fresh sources when skipFresh=true, and orders stale oldest-first',
       () {
     final now = DateTime.utc(2026, 11, 23, 12, 0);
     final eps = [
-      const SourceEndpoint('fresh', 'تازه', 'https://a.example', 'عمومی', 'site-table', 'تهران'),
-      const SourceEndpoint('stale_new', 'قدیمی‌تر', 'https://b.example', 'عمومی', 'site-table', 'تهران'),
-      const SourceEndpoint('stale_old', 'خیلی قدیمی', 'https://c.example', 'عمومی', 'site-table', 'تهران'),
-      const SourceEndpoint('failed', 'خطادار', 'https://d.example', 'عمومی', 'site-table', 'تهران'),
-      const SourceEndpoint('unseen', 'کاندید جدید', 'https://e.example', 'عمومی', 'site-table', 'تهران'),
+      const SourceEndpoint(
+          'fresh', 'تازه', 'https://a.example', 'عمومی', 'site-table', 'تهران'),
+      const SourceEndpoint('stale_new', 'قدیمی‌تر', 'https://b.example',
+          'عمومی', 'site-table', 'تهران'),
+      const SourceEndpoint('stale_old', 'خیلی قدیمی', 'https://c.example',
+          'عمومی', 'site-table', 'تهران'),
+      const SourceEndpoint('failed', 'خطادار', 'https://d.example', 'عمومی',
+          'site-table', 'تهران'),
+      const SourceEndpoint('unseen', 'کاندید جدید', 'https://e.example',
+          'عمومی', 'site-table', 'تهران'),
     ];
     final sync = <String, Map<String, Object?>>{
       'fresh': {
-        'success_at': now.subtract(const Duration(minutes: 10)).toIso8601String(),
-        'attempted_at': now.subtract(const Duration(minutes: 10)).toIso8601String(),
+        'success_at':
+            now.subtract(const Duration(minutes: 10)).toIso8601String(),
+        'attempted_at':
+            now.subtract(const Duration(minutes: 10)).toIso8601String(),
       },
       'stale_new': {
-        'success_at': now.subtract(const Duration(minutes: 45)).toIso8601String(),
-        'attempted_at': now.subtract(const Duration(minutes: 45)).toIso8601String(),
+        'success_at':
+            now.subtract(const Duration(minutes: 45)).toIso8601String(),
+        'attempted_at':
+            now.subtract(const Duration(minutes: 45)).toIso8601String(),
       },
       'stale_old': {
         'success_at': now.subtract(const Duration(hours: 3)).toIso8601String(),
-        'attempted_at': now.subtract(const Duration(hours: 3)).toIso8601String(),
+        'attempted_at':
+            now.subtract(const Duration(hours: 3)).toIso8601String(),
       },
       'failed': {
         'success_at': null,
-        'attempted_at': now.subtract(const Duration(minutes: 5)).toIso8601String(),
+        'attempted_at':
+            now.subtract(const Duration(minutes: 5)).toIso8601String(),
       },
     };
 
-    final smart = MarketController.planRefreshQueue(eps, sync,
-        skipFresh: true, now: now);
+    final smart =
+        MarketController.planRefreshQueue(eps, sync, skipFresh: true, now: now);
     expect(smart.skippedFresh, 1);
     expect(smart.queue.map((e) => e.id).toList(),
         ['unseen', 'failed', 'stale_old', 'stale_new']);
@@ -312,8 +343,8 @@ void main() {
     final now = DateTime.utc(2026, 11, 24, 12, 0);
     final eps = [
       for (var i = 1; i <= 4; i++)
-        SourceEndpoint(
-            's$i', 'منبع $i', 'https://s$i.example', 'عمومی', 'site-table', 'تهران'),
+        SourceEndpoint('s$i', 'منبع $i', 'https://s$i.example', 'عمومی',
+            'site-table', 'تهران'),
     ];
     final scannedAt = <String, DateTime>{
       's1': now.subtract(const Duration(hours: 1)),
@@ -448,7 +479,8 @@ void main() {
       await c2.refresh();
       expect(c2.refreshSkipped, 4);
       expect(orderSeen, isEmpty);
-      expect(c2.refreshBlockedReason, contains('${c2.skipScannedHours} ساعت اخیر'));
+      expect(c2.refreshBlockedReason,
+          contains('${c2.skipScannedHours} ساعت اخیر'));
 
       // Simulate passing X=4 hours -> scan starts over from the very first source (sample[0])!
       final past =

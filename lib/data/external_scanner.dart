@@ -28,7 +28,19 @@ class ExternalSourceBatch {
 class ExternalScanner {
   static Uri normalizeEndpoint(String url) {
     final base = Uri.parse(url.trim());
-    if (!const {'http', 'https'}.contains(base.scheme) || !base.hasAuthority) {
+    if (base.scheme != 'https' ||
+        !base.hasAuthority ||
+        base.host.isEmpty ||
+        base.userInfo.isNotEmpty ||
+        base.hasPort ||
+        base.host == 'localhost' ||
+        base.host.endsWith('.localhost') ||
+        base.host.endsWith('.local') ||
+        RegExp(r'^(?:127\.|10\.|192\.168\.|169\.254\.|0\.)')
+            .hasMatch(base.host) ||
+        RegExp(r'^172\.(?:1[6-9]|2[0-9]|3[01])\.').hasMatch(base.host) ||
+        base.host == '::1' ||
+        base.host.startsWith('[')) {
       throw const FormatException('نشانی سرور منابع معتبر نیست.');
     }
     if (base.path.endsWith('/api/sources')) return base;

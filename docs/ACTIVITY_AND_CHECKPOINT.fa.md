@@ -139,3 +139,10 @@
 - پیوان، نمونهٔ جدول نبشی: https://pivan.co/product-category/angel/
 - صباپروفیل، نمونهٔ جدول پروفیل/قوطی: https://sabaprofile.com/price/profile/
 - مستند رسمی Flutter دربارهٔ builder lazy برای Sliver: https://api.flutter.dev/flutter/widgets/SliverChildBuilderDelegate-class.html
+
+## 2026-12-12 — اصلاحات اسکنر منابع خارجی
+- تغییر محلی در `lib/data/external_scanner.dart`: اعتبارسنجی endpoint اکنون فقط HTTPS و میزبان عمومی را می‌پذیرد و localhost، IPهای خصوصی/loopback/link-local، userinfo و پورت صریح را رد می‌کند.
+- `test/external_scanner_test.dart`: تست‌های واحد endpoint امن افزوده شد.
+- دسترسی جدید بررسی شد: Cloudflare token verify برابر HTTP 200 و GitHub به هر دو مخزن HTTP 200. `flutter analyze --no-pub` موفق و تست محدود اعتبارسنجی endpoint موفق بود. اجرای کامل تست external scanner به علت timeout و سپس خطای جانبی database_closed کامل نشد؛ تست‌های `npm test` سرور موفق‌اند.
+- کد سرور دست‌نخورده است و deploy انجام نشده، چون هیچ تغییر کد سمت سرور نیازمند انتشار به دست نیامده است.
+- مورد باز: metadata `matched_product` هنوز در اپ مصرف نمی‌شود؛ همچنین تمام معیارهای قیمت/واحد، فیلتر شهر، ضخامت و حفظ snapshot معتبر در این تغییر پوشش کامل ندارند.
