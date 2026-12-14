@@ -15,6 +15,7 @@ import 'package:ironpin/ui/calculator_page.dart';
 import 'package:ironpin/ui/quick_calculator_view.dart';
 import 'package:ironpin/domain/market.dart';
 import 'package:ironpin/ui/chart_page.dart';
+import 'package:ironpin/ui/backup_panel.dart';
 
 void main() {
   late MarketController c;
@@ -39,6 +40,19 @@ void main() {
     c.dispose();
     await c.store.close();
   });
+  testWidgets(
+      'full backup panel is visible and explains non-destructive restore',
+      (t) async {
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(body: ListView(children: [BackupPanel(c: c)]))));
+    expect(find.text('بکاپ کامل روی هارد و بازیابی بدون حذف'), findsOneWidget);
+    expect(find.text('ذخیره بکاپ کامل روی هارد / USB'), findsOneWidget);
+    expect(find.text('انتخاب فایل و بازیابی ادغامی'), findsOneWidget);
+    expect(
+        find.textContaining('قیمت‌ها و تاریخچهٔ فعلی پاک یا جایگزین نمی‌شوند'),
+        findsOneWidget);
+  });
+
   testWidgets('RTL app has eight working tabs and truthful empty state',
       (t) async {
     t.view.physicalSize = const Size(390, 844);

@@ -107,14 +107,15 @@ class _BackupPanelState extends State<BackupPanel> {
 
   @override
   Widget build(BuildContext context) => ExpansionTile(
+          initiallyExpanded: true,
           tilePadding: EdgeInsets.zero,
-          title: const Text('ورود و خروج بکاپ کامل'),
+          title: const Text('بکاپ کامل روی هارد و بازیابی بدون حذف'),
           children: [
             const Text(
-                'قیمت‌های جاری، تمام تاریخچه موجود، منابع، تنظیمات، وضعیت دریافت و وضعیت هوش جستجوگر ۲. '
-                'فایل محلی ironpin.jsonl؛ بدون حساب، سرور یا ارسال داده. لاگ‌های Markdown خروجی مستقل دارند. '
-                'برای اندازه و تعداد ردیف سقف کلی ندارد؛ هر سطر/رکورد حداکثر ۲ مگابایت است و فایل باید دست‌نخورده و معتبر باشد. '
-                'این بکاپ رمزگذاری‌شده نیست؛ در جای امن نگه دارید و برای فایل بزرگ فضای کافی فراهم کنید.',
+                'بکاپ شامل همهٔ قیمت‌های جاری، تمام تاریخچه، منابع، تنظیمات و وضعیت‌های همگام‌سازی است. با «ذخیره روی هارد/USB» محل ذخیره را در پنجرهٔ فایل Android انتخاب کنید. '
+                'بازیابی فقط ادغام می‌کند: قیمت‌ها و تاریخچهٔ فعلی پاک یا جایگزین نمی‌شوند؛ موارد تکراری کنار گذاشته می‌شوند و نسخهٔ جدیدتر مقدم است. '
+                'تنظیمات فعلی نیز پیش‌فرض حفظ می‌شوند؛ در صورت انتخاب گزینهٔ بازیابی تنظیمات، فقط تنظیمات کاربری از بکاپ جایگزین می‌شود. '
+                'فایل محلی ironpin.jsonl است؛ بدون حساب یا ارسال به سرور. سقف کلی اندازه/تعداد ردیف ندارد، ولی هر رکورد حداکثر ۲ مگابایت است. بکاپ رمزگذاری‌شده نیست.',
                 style: TextStyle(fontSize: 11, height: 1.9)),
             const SizedBox(height: 8),
             OutlinedButton.icon(
@@ -122,13 +123,13 @@ class _BackupPanelState extends State<BackupPanel> {
                     ? null
                     : () => run(false),
                 icon: const Icon(Icons.save_alt),
-                label: const Text('خروجی بکاپ کامل')),
+                label: const Text('ذخیره بکاپ کامل روی هارد / USB')),
             OutlinedButton.icon(
                 onPressed: working || widget.c.busy || widget.c.transferring
                     ? null
                     : () => run(true),
                 icon: const Icon(Icons.restore),
-                label: const Text('ورود و ادغام بکاپ')),
+                label: const Text('انتخاب فایل و بازیابی ادغامی')),
             if (working) const LinearProgressIndicator(),
             if (status != null)
               Padding(
