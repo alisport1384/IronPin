@@ -6,7 +6,13 @@ import 'package:http/http.dart' as http;
 import '../domain/source_finder.dart';
 import 'sources.dart';
 
-const defaultExternalScannerUrl = 'https://qwen.alisport0.qzz.io/api/sources';
+const defaultExternalScannerUrl =
+    'https://qwen-scanner.qwen-rag.workers.dev/api/sources';
+
+/// Host of the previous default external server. A persisted setting that
+/// points at exactly this host is migrated to [defaultExternalScannerUrl];
+/// any other (custom) server URL is left untouched.
+const legacyExternalScannerHost = 'qwen.alisport0.qzz.io';
 const maxExternalScannerBytes = 16 * 1024 * 1024;
 
 class ExternalSourceBatch {
@@ -45,6 +51,28 @@ class ExternalScanner {
       return false;
     }
     return true;
+  }
+
+  static bool isLegacyExternalScannerUrl(String url) {
+    final uri = Uri.tryParse(url.trim());
+    return uri != null && uri.host.toLowerCase() == legacyExternalScannerHost;
+  }
+
+  /// Resolves the persisted `external.scanner.url` setting to the URL that
+  /// must be used now. Changing [defaultExternalScannerUrl] alone would move
+  /// only fresh installs: any install (or restored backup) that already
+  /// persisted the previous default would keep talking to the retired
+  /// server forever. So an empty value, the pre-sources `/api/ironpin` path,
+  /// and the exact legacy default host all migrate to the current default,
+  /// while a deliberately configured custom server URL is preserved.
+  static String resolveExternalScannerUrl(String? savedUrl) {
+    final saved = savedUrl?.trim() ?? '';
+    if (saved.isEmpty ||
+        saved.endsWith('/api/ironpin') ||
+        isLegacyExternalScannerUrl(saved)) {
+      return defaultExternalScannerUrl;
+    }
+    return saved;
   }
 
   static Uri normalizeEndpoint(String url) {

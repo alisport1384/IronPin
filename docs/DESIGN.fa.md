@@ -1748,7 +1748,9 @@ JVM گریدل با هم در حافظه جا نمی‌شوند؛ `tool/build_lo
 - **حالت خارجی در گوشی (`lib/data/external_scanner.dart`, `controller.dart`, `background_scan.dart`)**:
   - **هوش جستجوگر ۲ محلی خاموش است**: در نوسازی دستی، اسکن دوره‌ای و اسکن پس‌زمینه، هیچ پرس‌وجوی کشف منبع یا پیمایش جستجوگر ۲ روی گوشی اجرا نمی‌شود (`sourceFinderRunning == false`).
   - **جستجوگر ۱ + OCR فقط روی منابع سرور**: برنامه فهرست منابع `readable` را از `GET /api/sources` می‌گیرد، آن‌ها را بر پایهٔ `canonicalUrlKey(ep.url)` به `Endpoint` محلی (`site-table`، `telegram`، `eitaa`، `bale`، `rubika`) می‌نگارد، منابع داخلی قبلی را کنار می‌گذارد و اسکن کامل (متن، جدول و OCR فارسی/انگلیسی روی دستگاه) را **منحصراً روی همان منابع سرور** اجرا می‌کند.
-  - **بکاپ/بازیابی و مهاجرت نشانی**: نشانی‌های ذخیره‌شدهٔ قدیمی `/api/ironpin` به‌طور خودکار به `https://qwen.alisport0.qzz.io/api/sources` مهاجرت داده می‌شوند (`ExternalScanner.normalizeSourcesUrl`).
+  - **بکاپ/بازیابی و مهاجرت نشانی**: نشانی‌های ذخیره‌شدهٔ قدیمی `/api/ironpin` به‌طور خودکار به نشانی جاری سرور مهاجرت داده می‌شوند (`ExternalScanner.normalizeEndpoint` مسیر را به `/api/sources` می‌برد و `ExternalScanner.resolveExternalScannerUrl` مقدار ذخیره‌شده را حل می‌کند).
+
+**نشانی جاری سرور خارجی (از ۰.۹.۳۷، ۲۰۲۶-۱۲-۲۴)**: سرور قبلی `https://qwen.alisport0.qzz.io/` دیگر resolve نمی‌شود؛ نشانی جاری برنامه `https://qwen-scanner.qwen-rag.workers.dev/` و API آن `GET https://qwen-scanner.qwen-rag.workers.dev/api/sources` است (قالب همچنان `ironpin-sources-v1`). چون مقدار ذخیره‌شدهٔ `external.scanner.url` بر مقدار پیش‌فرض غلبه می‌کند، تغییر صرفِ ثابت فقط نصب تازه را جابه‌جا می‌کرد؛ بنابراین `resolveExternalScannerUrl` فقط خالی، مسیر قدیمی `/api/ironpin`، یا هاست دقیق قبلی `qwen.alisport0.qzz.io` را به پیش‌فرض جاری می‌برد و نشانی سفارشی را حفظ می‌کند. همین تابع در `controller.dart` (همراه با persist پس از مهاجرت) و `background_scan.dart` استفاده می‌شود. جزئیات در [`production/CHANGES.v0.9.37.fa.md`](../production/CHANGES.v0.9.37.fa.md).
 
 جزئیات کامل در [تغییرات ۰.۹.۱۵](../production/CHANGES.v0.9.15.fa.md) و [گزارش آزمون ۰.۹.۱۵](TEST_REPORT.v0.9.15.fa.md).
 

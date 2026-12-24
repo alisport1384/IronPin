@@ -71,8 +71,9 @@ void main() {
 
     final batch = await ExternalScanner.fetchSources(
       client,
-      url: 'https://qwen.alisport0.qzz.io/api/ironpin',
+      url: 'https://qwen-scanner.qwen-rag.workers.dev/',
     );
+    expect(requested?.host, 'qwen-scanner.qwen-rag.workers.dev');
     expect(requested?.path, '/api/sources');
     expect(batch.epoch, 2);
     expect(batch.round, 5);
@@ -192,6 +193,80 @@ void main() {
       ExternalScanner.normalizeEndpoint('https://scanner.example').toString(),
       'https://scanner.example/api/sources',
     );
+  });
+
+  test('default external scanner URL is the workers.dev sources API', () {
+    expect(defaultExternalScannerUrl,
+        'https://qwen-scanner.qwen-rag.workers.dev/api/sources');
+    expect(
+      ExternalScanner.normalizeEndpoint(
+              'https://qwen-scanner.qwen-rag.workers.dev/')
+          .toString(),
+      defaultExternalScannerUrl,
+    );
+    expect(
+      ExternalScanner.normalizeEndpoint(defaultExternalScannerUrl).toString(),
+      defaultExternalScannerUrl,
+    );
+  });
+
+  test('resolveExternalScannerUrl migrates only the legacy default server',
+      () {
+    for (final legacy in [
+      '',
+      '   ',
+      'https://qwen.alisport0.qzz.io/api/sources',
+      'https://qwen.alisport0.qzz.io/api/ironpin',
+      'https://qwen.alisport0.qzz.io/',
+      'https://scanner.example/api/ironpin',
+    ]) {
+      expect(ExternalScanner.resolveExternalScannerUrl(legacy),
+          defaultExternalScannerUrl,
+          reason: legacy);
+    }
+    expect(ExternalScanner.resolveExternalScannerUrl(null),
+        defaultExternalScannerUrl);
+    for (final custom in [
+      'https://qwen-scanner.qwen-rag.workers.dev/api/sources',
+      'https://qwen-scanner.qwen-rag.workers.dev/',
+      'https://scanner.example/api/sources',
+      // A host merely sharing the legacy name as a prefix is not the
+      // legacy server and must not be rewritten.
+      'https://qwen.alisport0.qzz.io.evil.example/api/sources',
+    ]) {
+      expect(ExternalScanner.resolveExternalScannerUrl(custom), custom,
+          reason: custom);
+    }
+  });
+
+  test(
+      'controller init migrates a saved legacy scanner URL to the new default',
+      () async {
+    final store = await MarketStore.open(
+        dbPath: inMemoryDatabasePath, factory: databaseFactoryFfi);
+    await store.setSettings({
+      'finder.enabled': 'false',
+      'enabled': jsonEncode(const <String>[]),
+      'allRegisteredSourcesEnabledVersion': '4',
+      'mashhadSourcesVersion': '072',
+      'sourcesVersion': '2',
+      'analysisSourcesVersion': '1',
+      'sheetSourcesVersion': '1',
+      'external.scanner.url':
+          'https://qwen.alisport0.qzz.io/api/sources',
+    });
+    final c = MarketController(store,
+        client: SourceClient(
+            client: MockClient((_) async => http.Response('', 404))));
+    try {
+      await c.init();
+      expect(c.externalScannerUrl, defaultExternalScannerUrl);
+      expect(await store.setting('external.scanner.url'),
+          defaultExternalScannerUrl);
+    } finally {
+      c.dispose();
+      await store.close();
+    }
   });
 
   test(

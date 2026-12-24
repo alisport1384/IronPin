@@ -157,3 +157,10 @@
 - بخش بکاپ کامل در صفحهٔ اطلاعات برجسته و بازشدهٔ پیش‌فرض شد؛ دکمه‌ها مقصد هارد/USB و بازیابی ادغامی را صریح می‌گویند.
 - متن تضمین می‌کند که restore داده‌های موجود را حذف/جایگزین نمی‌کند؛ قیمت، تاریخچه، تنظیمات و وضعیت sync داخل فایل هستند. Android file picker محل ذخیره/فایل ورودی را می‌گیرد.
 - آزمون‌های round-trip و rollback بکاپ و تست widget بخش جدید موفق شدند.
+
+## 2026-12-24 — تغییر نشانی سرور خارجی به qwen-scanner روی workers.dev
+- پیش‌فرض سرور منابع خارجی از `https://qwen.alisport0.qzz.io/api/sources` به `https://qwen-scanner.qwen-rag.workers.dev/api/sources` تغییر کرد (`defaultExternalScannerUrl`).
+- بررسی زندهٔ ۲۰۲۶-۱۲-۲۴: endpoint جاری HTTP 200 با قالب `ironpin-sources-v1` (۹۹۴ منبع، ۸۵۵ readable)؛ نشانی قبلی دیگر resolve نمی‌شود.
+- چون مقدار ذخیره‌شدهٔ `external.scanner.url` بر پیش‌فرض غلبه می‌کند، `ExternalScanner.resolveExternalScannerUrl` افزوده شد: فقط مقدار خالی، مسیر قدیمی `/api/ironpin`، یا هاست دقیق قبلی به نشانی جاری مهاجرت می‌یابند و نشانی سفارشی حفظ می‌شود؛ controller پس از مهاجرت persist می‌کند و background_scan از همان تابع استفاده می‌کند.
+- تست‌های واحد و یکپارچهٔ مهاجرت در `test/external_scanner_test.dart` افزوده شدند؛ نسخه `0.9.37+59`.
+- workflow موجود دست‌نخورده ماند: دو معماری `armeabi-v7a` و `arm64-v8a` در دو job مستقل GitHub Actions با `--target-platform` جدا ساخته و راستی‌آزمایی می‌شوند. نتیجهٔ اجرا پس از push در `docs/TEST_REPORT.v0.9.37.fa.md` و `ACTIVITY_CHECKPOINT.fa.md` ثبت می‌شود.

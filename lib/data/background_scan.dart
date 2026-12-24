@@ -202,10 +202,8 @@ Future<bool> _runExternalBackground(
     if (lease == null) return true;
     heartbeat = Timer.periodic(MarketStore.refreshLockHeartbeat,
         (_) => unawaited(store.renewRefreshLock(lease!)));
-    final savedUrl = (await store.setting('external.scanner.url'))?.trim() ?? '';
-    final url = savedUrl.isEmpty || savedUrl.endsWith('/api/ironpin')
-        ? defaultExternalScannerUrl
-        : savedUrl;
+    final savedUrl = await store.setting('external.scanner.url');
+    final url = ExternalScanner.resolveExternalScannerUrl(savedUrl);
     final serverBatch =
         await ExternalScanner.fetchSources(client.client, url: url);
     if (serverBatch.sources.isEmpty) return true;

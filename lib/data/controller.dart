@@ -627,14 +627,11 @@ class MarketController extends ChangeNotifier {
     skipScannedHours = savedSkipHours.clamp(1, 168);
     scannedAtMap = decodeScannedAtMap(cfg['scan.scannedAtMap']);
     final savedExtUrl = cfg['external.scanner.url']?.trim() ?? '';
-    if (savedExtUrl.isEmpty || savedExtUrl.endsWith('/api/ironpin')) {
-      externalScannerUrl = defaultExternalScannerUrl;
-      if (savedExtUrl.endsWith('/api/ironpin')) {
-        await store.setSetting(
-            'external.scanner.url', defaultExternalScannerUrl);
-      }
-    } else {
-      externalScannerUrl = savedExtUrl;
+    externalScannerUrl =
+        ExternalScanner.resolveExternalScannerUrl(savedExtUrl);
+    if (savedExtUrl.isNotEmpty && externalScannerUrl != savedExtUrl) {
+      await store.setSetting(
+          'external.scanner.url', externalScannerUrl);
     }
     taxEnabled = cfg['tax.enabled'] == 'true';
     taxPercent = double.tryParse(cfg['tax.percent'] ?? '') ?? 13;

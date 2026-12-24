@@ -5,7 +5,7 @@
 > گزارش [۰.۹.۱۶](../docs/TEST_REPORT.v0.9.16.fa.md) و تغییرات
 > [۰.۹.۱۶](CHANGES.v0.9.16.fa.md) (و نسخه‌های قبلی [۰.۹.۱۵](CHANGES.v0.9.15.fa.md)،
 > [۰.۹.۱۴](CHANGES.v0.9.14.fa.md)، [۰.۹.۱۲](CHANGES.v0.9.12.fa.md)، [۰.۹.۹](CHANGES.v0.9.9.fa.md)).
-> در حالت خارجی `۰.۹.۱۵`، هوش جستجوگر ۲ از سرور `qwenscanner` (`GET /api/sources`) تغذیه می‌شود و هوش جستجوگر ۱ + OCR روی گوشی منحصراً روی همان منابع اجرا می‌شوند.
+> در حالت خارجی `۰.۹.۱۵`، هوش جستجوگر ۲ از سرور تغذیه می‌شود؛ نشانی جاری سرور خارجی از `۰.۹.۳۷` برابر `https://qwen-scanner.qwen-rag.workers.dev/` و API آن `GET https://qwen-scanner.qwen-rag.workers.dev/api/sources` است و هوش جستجوگر ۱ + OCR روی گوشی منحصراً روی همان منابع اجرا می‌شوند.
 > کل آزمون‌های CI (`flutter analyze` و `flutter test --concurrency=1`) سبز، انتشار هم‌زمان هر دو معماری `armeabi-v7a` و `arm64-v8a` در
 > ریلیز `v0.9.15` از GitHub Actions با کلید ثابت پروژه، و آرشیو
 > ۱۰۰٬۰۰۰ ردیفی آزمون‌شده در `test/scale_100k_test.dart`.
