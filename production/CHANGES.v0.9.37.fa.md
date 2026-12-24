@@ -44,4 +44,4 @@
   `GET /api/sources` پاسخ JSON با `format=ironpin-sources-v1`، ‏`round=91`، ‏`epoch=1`،
   مجموع ۹۹۴ منبع و ۸۵۵ منبع readable. منابع readable فقط از نوع‌های site/telegram/eitaa/bale/rubika هستند.
 - `https://qwen.alisport0.qzz.io/api/sources` در همان بررسی: خطای resolve هاست (curl 6).
-- نتیجهٔ GitHub Actions این commit در `docs/TEST_REPORT.v0.9.37.fa.md` ثبت می‌شود.
+- GitHub Actions اجرای `51578462198` روی commit کد (`70506b9`) سبز شد: تحلیل و همهٔ تست‌ها، ساخت مستقل هر دو معماری، بررسی ABI/OCR/version/امضا و آپلود artifact `IronPin-0.9.37-release-APKs` موفق بودند. بازرسی مستقل artifact هم نشان داد هر APK فقط کتابخانه‌های معماری خودش را دارد و هش SHA-256 آن‌ها با `SHA256SUMS.txt` برابر است. جزئیات در `docs/TEST_REPORT.v0.9.37.fa.md`.

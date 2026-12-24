@@ -164,3 +164,4 @@
 - چون مقدار ذخیره‌شدهٔ `external.scanner.url` بر پیش‌فرض غلبه می‌کند، `ExternalScanner.resolveExternalScannerUrl` افزوده شد: فقط مقدار خالی، مسیر قدیمی `/api/ironpin`، یا هاست دقیق قبلی به نشانی جاری مهاجرت می‌یابند و نشانی سفارشی حفظ می‌شود؛ controller پس از مهاجرت persist می‌کند و background_scan از همان تابع استفاده می‌کند.
 - تست‌های واحد و یکپارچهٔ مهاجرت در `test/external_scanner_test.dart` افزوده شدند؛ نسخه `0.9.37+59`.
 - workflow موجود دست‌نخورده ماند: دو معماری `armeabi-v7a` و `arm64-v8a` در دو job مستقل GitHub Actions با `--target-platform` جدا ساخته و راستی‌آزمایی می‌شوند. نتیجهٔ اجرا پس از push در `docs/TEST_REPORT.v0.9.37.fa.md` و `ACTIVITY_CHECKPOINT.fa.md` ثبت می‌شود.
+- **نتیجهٔ CI:** اجرای `51578462198` روی `70506b9` هر چهار job (تحلیل/تست‌ها، ARMv7، ARM64، امضا و بسته‌بندی) را `success` گرفت؛ بازرسی مستقل artifact `IronPin-0.9.37-release-APKs` نشان داد هر APK فقط libهای معماری خودش + OCR را دارد. جزئیات در `docs/TEST_REPORT.v0.9.37.fa.md`.

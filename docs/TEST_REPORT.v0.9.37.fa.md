@@ -32,14 +32,19 @@
 
 ## نتایج GitHub Actions
 
-- [ ] در انتظار اجرای workflow روی `main` بعد از push این commit: `flutter analyze`، `flutter test --concurrency=1`،
-      ساخت مستقل `armeabi-v7a` و `arm64-v8a`، بررسی ABI/OCR/version/امضا، و آپلود artifact
-      `IronPin-0.9.37-release-APKs`. شماره/نتیجهٔ اجرا در چک‌پوینت تکمیلی همین فایل و ACTIVITY ثبت می‌شود.
-- Release فقط با push تگ `v*` ساخته می‌شود؛ این تغییر روی `main` به‌تنهایی Release نمی‌سازد.
+- اجرای **`51578462198`** روی commit `70506b9` سبز شد: هر چهار job موفق بودند —
+  «Flutter analysis and tests»، «ARMv7 32-bit (armeabi-v7a)»، «ARM64 64-bit (arm64-v8a)» و «Sign and verify both APKs».
+- artifact نهایی `IronPin-0.9.37-release-APKs` با موفقیت آپلود شد.
+- بازرسی مستقل محتوای artifact (دانلود و باز کردن هر دو APK خارج از workflow):
+  - `IronPin-0.9.37-armeabi-v7a-release.apk`: ‏۱۴٬۳۱۰٬۵۱۳ بایت، SHA-256 ‏`30e262ce690a4ae6b32ebc93fe840cfa08d3cd6a619584058dd15d32c9087e46`؛ فقط `lib/armeabi-v7a/`.
+  - `IronPin-0.9.37-arm64-v8a-release.apk`: ‏۱۴٬۸۷۵٬۷۴۹ بایت، SHA-256 ‏`686413445cb345977896561dfdb7e479f4b25438918410a3959c6b5a0f4f968b`؛ فقط `lib/arm64-v8a/`.
+  - هر دو APK ‏`libapp.so`، `libflutter.so`، `libtesseract.so` و هر دو دادهٔ `assets/tessdata/fas.traineddata` و `eng.traineddata` را دارند و هش‌ها با `SHA256SUMS.txt` داخل artifact برابرند.
+- Release فقط با push تگ `v*` ساخته می‌شود؛ این تغییر روی `main` به‌تنهایی Release نمی‌سازد و تگ در این نوبت push نشد.
 
 ## وضعیت
 
 - [x] بررسی زندهٔ هر دو نشانی (قبلی و جاری) با payload کامل
 - [x] مهاجرت نشانی ذخیره‌شده با تست واحد و تست یکپارچهٔ init
-- [ ] اجرای سبز GitHub Actions برای `0.9.37+59` روی `main` (پس از push)
+- [x] اجرای سبز GitHub Actions‏ `51578462198` برای `0.9.37+59` روی `main`؛ هر دو معماری جداگانه ساخته، بررسی و امضا شدند
+- [x] بازرسی مستقل artifact و تطبیق SHA-256 هر دو APK با `SHA256SUMS.txt`
 - [ ] انتشار تگ `v0.9.37` — انجام نشده؛ درخواستی هم نشده بود
