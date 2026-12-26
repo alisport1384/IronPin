@@ -182,9 +182,14 @@ FinderJudged judgeFinderPage(Map<String, String> input) {
 /// A public search page the app may ask. Only address formats that were
 /// actually observed are listed; nothing here is a guessed API.
 ///
-/// Multiple independent global and Iranian domestic engines are rotated in
+/// Two preferred JSON APIs are considered first while they are healthy; the
+/// remaining independent global and Iranian domestic engines then rotate in
 /// round-robin order so rate-limiting, filtering, or downtime on any subset of
-/// providers never stalls discovery:
+/// providers never stalls discovery. A failed preferred provider falls back to
+/// the other healthy providers:
+/// * `ihack` — preferred EdgeSearch-compatible JSON API (`search.ihack.uk`).
+/// * `edgesearch` — preferred EdgeSearch-compatible JSON API
+///   (`edgesearch.alisportrst.workers.dev`).
 /// * `ddg-lite` — DuckDuckGo Lite SSR table page (`lite.duckduckgo.com`).
 /// * `yahoo` — Yahoo UK SSR web search (`uk.search.yahoo.com`), honours `site:`.
 /// * `bing` — Bing RSS result feed (`format=rss`), honours `site:`.
@@ -198,9 +203,13 @@ class FinderProvider {
   final String id, title;
   final Uri Function(String query) url;
   final bool siteOperator;
+  /// Whether this provider is considered before ordinary providers while healthy.
+  final bool preferred;
   final Duration timeout;
   const FinderProvider(this.id, this.title, this.url,
-      {this.siteOperator = true, this.timeout = const Duration(seconds: 10)});
+      {this.siteOperator = true,
+      this.preferred = false,
+      this.timeout = const Duration(seconds: 10)});
 }
 
 Uri _duckLiteUrl(String q) =>
@@ -218,8 +227,20 @@ Uri _yahooCaUrl(String q) =>
 Uri _gerdooUrl(String q) => Uri.https('gerdoo.me', '/search/', {'query': q});
 Uri _zarebinUrl(String q) => Uri.https(
     'zarebin.ir', '/gse/api/search/', {'q': q, 'page': '1', 'query_source': 'user'});
+Uri _ihackUrl(String q) =>
+    Uri.https('search.ihack.uk', '/api/v1/search', {'q': q});
+Uri _edgeSearchUrl(String q) => Uri.https(
+    'edgesearch.alisportrst.workers.dev', '/api/v1/search', {'q': q});
 
 const finderProviders = [
+  FinderProvider('ihack', 'آی‌هک', _ihackUrl,
+      siteOperator: false,
+      preferred: true,
+      timeout: Duration(seconds: 18)),
+  FinderProvider('edgesearch', 'EdgeSearch', _edgeSearchUrl,
+      siteOperator: false,
+      preferred: true,
+      timeout: Duration(seconds: 18)),
   FinderProvider('ddg-lite', 'داک‌داک‌گو سبک', _duckLiteUrl),
   FinderProvider('yahoo', 'یاهو', _yahooUkUrl,
       timeout: Duration(seconds: 12)),
@@ -279,7 +300,8 @@ String? unwrapResultLink(String href) {
 const _engineHosts = [
   'duckduckgo.com', 'bing.com', 'microsoft.com', 'msn.com', 'live.com',
   'gerdoo.me', 'zarebin.ir', 'yahoo.com', 'yimg.com', 'yahooapis.com',
-  'naver.com', 'naver.net', 'pstatic.net', 'google.com', 'gstatic.com'
+  'naver.com', 'naver.net', 'pstatic.net', 'google.com', 'gstatic.com',
+  'search.ihack.uk', 'edgesearch.alisportrst.workers.dev'
 ];
 
 String _xml(String s) => s
@@ -319,6 +341,23 @@ void _collectJsonAnchors(Object? node, void Function(String?, String) add,
     for (final v in node.values) {
       if (v is Map || v is List) _collectJsonAnchors(v, add, depth + 1);
     }
+  }
+}
+
+bool _isEdgeSearchProvider(String providerId) =>
+    providerId == 'ihack' || providerId == 'edgesearch';
+
+/// Returns the result array only for the documented EdgeSearch envelope.
+/// `null` means malformed JSON or a different response shape, which the
+/// caller treats as an unavailable provider rather than an empty answer.
+List<dynamic>? _edgeSearchResultItems(String body) {
+  try {
+    final decoded = jsonDecode(body);
+    if (decoded is! Map) return null;
+    final results = decoded['results'];
+    return results is List ? results : null;
+  } catch (_) {
+    return null;
   }
 }
 
@@ -438,6 +477,29 @@ List<FinderAnchor> readSearchResults(Map<String, String> input) {
         }
         add(href, '${a.text} ${block?.text ?? ''}');
       }
+    case 'ihack':
+    case 'edgesearch':
+      // EdgeSearch returns {query, results: [{title, url, snippets, engines}],
+      // partial, engine_errors}. The snippets field is an array, so the generic
+      // JSON collector (which expects a string description) is not sufficient.
+      final items = _edgeSearchResultItems(body);
+      if (items != null) {
+        for (final item in items.take(80)) {
+          if (item is! Map) continue;
+          final url = item['url'];
+          if (url is! String) continue;
+          final cleanUrl = url.trim();
+          if (cleanUrl.isEmpty) continue;
+          final title = item['title'];
+          final snippets = item['snippets'];
+          final text = [
+            if (title is String) title,
+            if (snippets is List) ...snippets.whereType<String>(),
+          ].join(' ');
+          add(cleanUrl, text);
+        }
+      }
+      break;
     case 'zarebin':
       final trimmed = body.trimLeft();
       if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
@@ -478,6 +540,11 @@ List<FinderAnchor> readSearchResults(Map<String, String> input) {
 /// Whether a search page answered with a bot-challenge or rate-limit wall.
 bool isSearchChallenge(String providerId, int status, String body) {
   if (status != 200) return true;
+  if (_isEdgeSearchProvider(providerId)) {
+    // A valid empty result array is an honest answer; malformed JSON or a
+    // different 200 response shape is a provider failure and triggers fallback.
+    return _edgeSearchResultItems(body) == null;
+  }
   if ((providerId == 'ddg' || providerId == 'ddg-lite') &&
       body.contains('anomaly')) {
     return true;
@@ -849,8 +916,10 @@ class SourceFinder {
     }
   }
 
-  /// Round-robin provider ordering: healthy and untried providers rotate by
-  /// least-recently-asked sequence so no single search engine is hammered.
+  /// Provider ordering: healthy preferred APIs come first, then ordinary
+  /// providers. Within each healthy group, least-recently-asked providers
+  /// rotate so no single search engine is hammered. A provider with an error
+  /// note stays in the lower tier, allowing a healthy fallback to win.
   List<FinderProvider> _ordered() {
     int tier(FinderProvider p) {
       final note = state.providerNote[p.id] ?? '';
@@ -861,8 +930,15 @@ class SourceFinder {
     final list = [...providers];
     final rank = {for (var i = 0; i < list.length; i++) list[i].id: i};
     list.sort((a, b) {
-      final byTier = tier(a).compareTo(tier(b));
+      final tierA = tier(a);
+      final tierB = tier(b);
+      final byTier = tierA.compareTo(tierB);
       if (byTier != 0) return byTier;
+      if (tierA == 0) {
+        final byPreferred =
+            (b.preferred ? 1 : 0).compareTo(a.preferred ? 1 : 0);
+        if (byPreferred != 0) return byPreferred;
+      }
       final seqA = _providerAskSeq[a.id] ?? 0;
       final seqB = _providerAskSeq[b.id] ?? 0;
       if (seqA != seqB) return seqA.compareTo(seqB);

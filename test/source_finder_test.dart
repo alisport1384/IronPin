@@ -112,6 +112,8 @@ void main() {
         'https://wa.me/989121234567',
         'https://www.instagram.com/p/Cabc123/',
         'https://www.google.com/search?q=x',
+        'https://search.ihack.uk/api/v1/search?q=x',
+        'https://edgesearch.alisportrst.workers.dev/api/v1/search?q=x',
         'https://duckduckgo.com/?q=x',
         'https://trustseal.enamad.ir/?id=1',
         'https://shop.example/catalog.pdf',
@@ -594,6 +596,52 @@ void main() {
       });
       expect(r.single.url, 'https://ahanshop.example/price?a=1&b=2');
       expect(r.single.text, 'فروش آهن قیمت میلگرد');
+    });
+    test('preferred EdgeSearch APIs parse their JSON result schema', () {
+      expect(finderProviders.length, 11);
+      expect(finderProviders.take(2).map((p) => p.id).toList(),
+          ['ihack', 'edgesearch']);
+      for (final p in finderProviders.take(2)) {
+        expect(p.preferred, isTrue);
+        expect(p.siteOperator, isFalse);
+        expect(p.url('قیمت میلگرد').path, '/api/v1/search');
+        expect(p.url('قیمت میلگرد').queryParameters['q'], 'قیمت میلگرد');
+      }
+
+      final apiBody = jsonEncode({
+        'query': 'قیمت میلگرد',
+        'results': [
+          {
+            'title': 'فروشگاه آهن',
+            'url': 'https://ahanshop.example/price',
+            'snippets': ['قیمت میلگرد امروز', 'تحویل مشهد'],
+            'engines': ['brave'],
+          },
+          {
+            'title': 'خود موتور جستجو',
+            'url': 'https://search.ihack.uk/api/v1/search?q=x',
+            'snippets': [],
+            'engines': [],
+          },
+        ],
+        'partial': false,
+        'engine_errors': [],
+      });
+      for (final id in ['ihack', 'edgesearch']) {
+        final results = readSearchResults({'provider': id, 'body': apiBody});
+        expect(results.length, 1);
+        expect(results.single.url, 'https://ahanshop.example/price');
+        expect(results.single.text, contains('قیمت میلگرد'));
+        expect(results.single.text, contains('تحویل مشهد'));
+        expect(isSearchChallenge(id, 200, apiBody), isFalse);
+        expect(isSearchChallenge(id, 200, '{not json'), isTrue);
+        expect(isSearchChallenge(id, 200, jsonEncode({'error': 'down'})), isTrue);
+        expect(isSearchChallenge(id, 503, apiBody), isTrue);
+      }
+      final empty = jsonEncode({'results': []});
+      expect(isSearchChallenge('ihack', 200, empty), isFalse);
+      expect(
+          readSearchResults({'provider': 'ihack', 'body': empty}), isEmpty);
     });
   });
 
@@ -1485,6 +1533,33 @@ void main() {
       expect(counts['lite.duckduckgo.com'], 3);
       expect(counts['uk.search.yahoo.com'], 3);
       expect(counts['www.bing.com'], 3);
+    });
+
+    test('unavailable preferred APIs fall back to registered engines',
+        () async {
+      final asked = <String>[];
+      final f = finderOn(store, (r) async {
+        asked.add(r.url.host);
+        if (r.url.host == 'search.ihack.uk' ||
+            r.url.host == 'edgesearch.alisportrst.workers.dev') {
+          return page('unavailable', 503);
+        }
+        if (r.url.host == 'probe.example') return page('ok');
+        return page(
+            '<html><body><div class="no-results">No results</div></body></html>');
+      }, providers: [
+        finderProviders.firstWhere((p) => p.id == 'ihack'),
+        finderProviders.firstWhere((p) => p.id == 'edgesearch'),
+        finderProviders.firstWhere((p) => p.id == 'ddg'),
+      ]);
+      await f.runSlice(maxSteps: 3);
+      expect(asked.take(3).toList(), [
+        'search.ihack.uk',
+        'edgesearch.alisportrst.workers.dev',
+        'html.duckduckgo.com',
+      ]);
+      expect(f.state.providerNote['ihack'], startsWith('refused|'));
+      expect(f.state.providerNote['edgesearch'], startsWith('refused|'));
     });
   });
 }

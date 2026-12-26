@@ -103,6 +103,7 @@ const _notSites = [
   'gravatar.com', 'wordpress.org', 'wordpress.com', 'cloudflare.com',
   'googleapis.com', 'gstatic.com', 'googletagmanager.com', 'bale.ai',
   'eitaa.ir', 'rubika.app', 'archive.org', 'zarebin.ir', 'gerdoo.me',
+  'search.ihack.uk', 'edgesearch.alisportrst.workers.dev',
   'tgstat.com', 'telegram.dog'
 ];
 
