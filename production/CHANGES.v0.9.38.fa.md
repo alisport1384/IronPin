@@ -35,5 +35,8 @@
 - پیش از تغییر، هر دو endpoint زنده HTTP 200 و JSON با schema ذکرشده برگرداندند و
   engine listهای متفاوت داشتند.
 - `git diff --check` در محیط محلی سبز است. ابزار Flutter/Dart در PATH محلی موجود
-  نبود؛ نتیجهٔ analyze/test/build محلی ادعاشده نیست. نتیجهٔ قطعی GitHub Actions پس
-  از push در `ACTIVITY_CHECKPOINT.fa.md` و `docs/TEST_REPORT.v0.9.38.fa.md` ثبت می‌شود.
+  نبود؛ نتیجهٔ analyze/test/build محلی ادعاشده نیست.
+- GitHub Actions اجرای `51946901475` روی `984b400` سبز شد: analyze و همهٔ تست‌ها،
+  ساخت جداگانهٔ ARMv7 و ARM64، بررسی ABI/OCR/version/امضا و بسته‌بندی artifact موفق
+  بودند. جزئیات و هش هر دو APK در `docs/TEST_REPORT.v0.9.38.fa.md` و
+  `ACTIVITY_CHECKPOINT.fa.md` ثبت شده است.
