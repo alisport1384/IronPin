@@ -36,7 +36,7 @@
   engine listهای متفاوت داشتند.
 - `git diff --check` در محیط محلی سبز است. ابزار Flutter/Dart در PATH محلی موجود
   نبود؛ نتیجهٔ analyze/test/build محلی ادعاشده نیست.
-- GitHub Actions اجرای `51946901475` روی `984b400` سبز شد: analyze و همهٔ تست‌ها،
-  ساخت جداگانهٔ ARMv7 و ARM64، بررسی ABI/OCR/version/امضا و بسته‌بندی artifact موفق
-  بودند. جزئیات و هش هر دو APK در `docs/TEST_REPORT.v0.9.38.fa.md` و
-  `ACTIVITY_CHECKPOINT.fa.md` ثبت شده است.
+- GitHub Actions اجرای `51946901475` روی `984b400` و اجرای `51947471322` روی
+  `989f23b` سبز شدند: analyze و همهٔ تست‌ها، ساخت جداگانهٔ ARMv7 و ARM64، بررسی
+  ABI/OCR/version/امضا و بسته‌بندی artifact در هر دو موفق بودند. جزئیات و هش مخصوص هر run
+  در `docs/TEST_REPORT.v0.9.38.fa.md` و `ACTIVITY_CHECKPOINT.fa.md` ثبت شده است.
