@@ -171,3 +171,4 @@
 - **Activity — اسناد و نسخه:** README، `docs/SEARCH_INTELLIGENCE.fa.md` و قسمت‌های جاری `docs/DESIGN.fa.md` به‌روز شدند؛ `production/CHANGES.v0.9.38.fa.md` و `docs/TEST_REPORT.v0.9.38.fa.md` ساخته شدند. نسخه به `0.9.38+60` رفت. workflow دست‌نخورده ماند.
 - **اعتبارسنجی محلی:** `git diff --check` سبز بود. `flutter` و `dart` در PATH وجود ندارند؛ analyze/test/build محلی اجرا نشده و سبز فرض نمی‌شود. نتیجهٔ قطعی باید از GitHub Actions خوانده شود.
 - **Checkpoint قبل از commit/push:** کد، تست و اسناد آماده‌اند؛ هنوز commit یا push انجام نشده و CI برای این تغییر اجرا نشده است. تگ/Release درخواستی نیست.
+- **مانع و اصلاح commit:** اولین تلاش commit به‌دلیل نبود `user.name`/`user.email` در sandbox با خطای `Author identity unknown` شکست خورد؛ هیچ فایل از دست نرفت. هویت موجود تاریخچهٔ repo (`IronPin CI <ci@ironpin.invalid>`) به‌صورت local تنظیم و commit با شناسهٔ `18a2f8d` انجام شد. این اصلاح فقط metadata محلی است و secretی در diff نبود.
