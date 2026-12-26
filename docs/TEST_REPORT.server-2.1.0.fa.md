@@ -76,3 +76,13 @@ finder.test.js PASS     ← mock D1 با ستون‌های تازه، فیلتر
 کد اپ تغییر نکرده است؛ `test/external_scanner_test.dart` و `test/source_finder_test.dart`
 بدون تغییر باقی مانده‌اند و شکل ورودی قرارداد هم عوض نشده (فقط کلیدهای اختیاری اضافه شده)،
 پس نتیجهٔ آن‌ها همان نتیجهٔ run سبز قبلی است. اجرای CI این commit (docs-only) باید سبز بماند.
+
+## ۷. نتیجهٔ CI پس از push
+
+- commit `eebbc08` روی `main`، اجرای **`51974534985`**: هر چهار job **success** —
+  «Flutter analysis and tests»، «ARMv7 32-bit (armeabi-v7a)»، «ARM64 64-bit (arm64-v8a)»،
+  «Sign and verify both APKs».
+- artifact `IronPin-0.9.38-release-APKs` با ۲۹٬۱۸۶٬۹۴۴ بایت ساخته شد (همان اندازهٔ runهای سبز پیشین،
+  که تأیید می‌کند این commit فقط اسناد را تغییر داده و کد/نسخه دست‌نخورده است).
+- شمارهٔ نسخه تغییر نکرد (`0.9.38+60`) چون هیچ فایل Dart تغییر نکرد؛ تغییرِ نسخه یا Release در این
+  درخواست خواسته نشده بود.
