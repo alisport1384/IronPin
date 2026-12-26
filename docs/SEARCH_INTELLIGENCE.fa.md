@@ -223,3 +223,19 @@
 مجموعهٔ کامل پروژه در نسخهٔ `۰.۹.۲۲` شامل آزمون‌های یکپارچهٔ `test/source_finder_test.dart` و
 `test/external_scanner_test.dart` (قالب `ironpin-sources-v1`، اولویت‌بندی صف، و مود رد کردن منابع اسکن‌شده تا `X` ساعت در چرخهٔ بستن/باز کردن برنامه) است و در GitHub Actions سبز است (`docs/TEST_REPORT.v0.9.22.fa.md`
 و `production/CHANGES.v0.9.22.fa.md`).
+
+## سرور خارجی `۲.۱.۰` — ترتیب موتورها و شهر منبع (۲۰۲۶-۱۲-۲۶)
+
+- **ترتیب موتورها یکسان شد**: سرور `qwen-scanner` هم مثل این اپ، `ihack`
+  (`https://search.ihack.uk/api/v1/search?q=`) را اول، `edgesearch`
+  (`https://edgesearch.alisportrst.workers.dev/api/v1/search?q=`) را دوم و نه موتور ثبت‌شدهٔ دیگر را
+  فقط در صورت خطا/دسترس‌ناپذیری انتخاب می‌کند. پاسخ HTML یا JSON شکسته در سرور «خطای موتور»
+  (استراحت ۱۵ دقیقه) شمرده می‌شود، نه «پاسخ خالی» — همان قاعده‌ای که در `isSearchChallenge` این اپ هست.
+- **آزمون زندهٔ ۲۰۲۶-۱۲-۲۶** روی هر دو موتور پیشرو: HTTP 200 با قرارداد JSON
+  (`results[].url` + `snippets[]` + `engines[]` + `partial` + `engine_errors`) و نتایج مرتبط؛
+  بررسی `site:t.me` هم روی هر دو نتیجهٔ واقعی `t.me` داد (پس محدودیت «`site:` پشتیبانی نمی‌شود»
+  برداشته شد).
+- **شهر منبع** با موتور مکان همین اپ در سرور محاسبه می‌شود (آدرس ← نقشه ← پیش‌شمارهٔ ثابت ← نام
+  منبع) و همراه شاهد (`city_basis`) در `ironpin-sources-v1` می‌آید؛ جدول‌های واژگان شهر و
+  پیش‌شماره‌ها با `tool/place-parity.mjs` در مخزن سرور بایت‌به‌بایت مقایسه می‌شوند.
+  جزئیات: [`CITY_INTELLIGENCE.fa.md`](CITY_INTELLIGENCE.fa.md).
