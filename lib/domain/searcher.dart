@@ -2,6 +2,7 @@ import 'dart:isolate';
 
 import 'geo_city.dart';
 import 'market.dart';
+import 'abroad_places.dart';
 import 'maps_link.dart';
 import 'maps_resolver.dart';
 import 'phone_city.dart';
@@ -292,6 +293,7 @@ class Searcher {
         addressCity: addressCities.isEmpty ? '' : addressCities.first,
         mapsCity: map?.city ?? '',
         mapsProvince: map?.province ?? '',
+        mapsCountry: map?.country ?? '',
         mapsFromCoordinates: map?.cityBasis == 'مختصات',
         phoneCity: phone?.city ?? '',
         phoneProvince: phone?.province ?? '',
@@ -307,21 +309,37 @@ class Searcher {
   /// The seller's place as one free text states it — a channel introduction
   /// or the contact lines of a website — in the same order of evidence as
   /// [resolvePlace]: the written address, then a map link, then the prefix of
-  /// a landline. A mobile number names no city and an empty text names none.
+  /// a landline, then a presence sentence («انبار ما در بناب»), then a city
+  /// outside Iran named beside the seller («دفتر فروش دبی»). A mobile number
+  /// names no city and an empty text names none.
   ///
   /// هوش جستجوگر ۲ only collects such text; the place is decided here.
-  static ({String city, String basis}) placeOfText(String text) {
-    if (text.trim().isEmpty) return (city: '', basis: '');
+  ///
+  /// `scope` is `iran`, `abroad` or `unknown` — the honest distinction the
+  /// external scanner keeps as `place_scope`: a source named دبی was never
+  /// an Iranian seller with a missing city.
+  static ({String city, String basis, String country, String scope})
+      placeOfText(String text) {
+    if (text.trim().isEmpty) {
+      return (city: '', basis: '', country: '', scope: 'unknown');
+    }
     final place = _placeOf(text);
     if (place.addressCity.isNotEmpty) {
-      return (city: place.addressCity, basis: 'آدرس نوشته‌شده در متن');
+      return (
+        city: place.addressCity,
+        basis: 'آدرس نوشته‌شده در متن',
+        country: '',
+        scope: 'iran'
+      );
     }
     if (place.mapsCity.isNotEmpty) {
       return (
         city: place.mapsCity,
         basis: place.mapsFromCoordinates
             ? 'مختصات لینک نقشه'
-            : 'نام مکان در لینک نقشه'
+            : 'نام مکان در لینک نقشه',
+        country: place.mapsCountry,
+        scope: place.mapsCountry.isEmpty ? 'iran' : 'abroad'
       );
     }
     if (place.phoneCity.isNotEmpty) {
@@ -329,10 +347,103 @@ class Searcher {
         city: place.phoneCity,
         basis: place.phoneCounty
             ? 'پیش‌شماره و رقم‌های شهرستان تلفن ثابت'
-            : 'پیش‌شماره تلفن ثابت${place.phoneFull ? '' : ' (ناقص)'}'
+            : 'پیش‌شماره تلفن ثابت${place.phoneFull ? '' : ' (ناقص)'}',
+        country: '',
+        scope: 'iran'
       );
     }
-    return (city: '', basis: '');
+    // The new rungs run only when the classic ladder found nothing — a price
+    // page must not pay for them, and a found city must not be overruled.
+    final presence = presencePlace(text);
+    if (presence != null) {
+      return (
+        city: presence.city,
+        basis: 'نشانهٔ حضور فروشنده در متن',
+        country: '',
+        scope: 'iran'
+      );
+    }
+    final abroad = abroadOfSeller(text, address: place.address);
+    if (abroad.city.isNotEmpty || abroad.country.isNotEmpty) {
+      return (
+        city: abroad.city.isEmpty ? 'نامشخص' : abroad.city,
+        basis: abroad.city.isNotEmpty
+            ? 'نام شهر خارجی در متن'
+            : 'نام کشور خارجی در متن',
+        country: abroad.country,
+        scope: 'abroad'
+      );
+    }
+    return (city: '', basis: '', country: '', scope: 'unknown');
+  }
+
+  /// Place of a whole *source* (a website or a channel), not of one price
+  /// row — the port of the server's `resolvePlaceForSource` (qwenscanner
+  /// 2026-12). The app resolves a message's place from the message itself;
+  /// a source has one more piece of the seller's own text that a message
+  /// does not: its name («مشهد فولاد توس»، «کانال آهن دبی») and its
+  /// address/handle. Those are used as *last* rungs, after the ladder, and
+  /// their basis is recorded so nobody mistakes a brand name for a warehouse
+  /// address.
+  ///
+  /// [text] is the full page the source shows (not only its contact lines);
+  /// [url]/[key] feed the weakest rung.
+  static ({String city, String basis, String country, String scope})
+      placeOfSource({
+    required String name,
+    required String contact,
+    String text = '',
+    String url = '',
+    String key = '',
+  }) {
+    final joined =
+        [text, contact].where((t) => t.trim().isNotEmpty).join('\n');
+    final base = placeOfText(joined);
+    if (base.city.isNotEmpty) {
+      // The ladder won; a different city in the name is weighed evidence,
+      // recorded by callers that have a details map. Overruling it here
+      // would let a brand name beat the seller's own address.
+      return base;
+    }
+
+    final trimmedName = name.trim();
+    final fromName =
+        trimmedName.isEmpty ? const <String>[] : citiesInText(trimmedName);
+    if (fromName.isNotEmpty) {
+      final city = fromName.first;
+      return (
+        city: city,
+        basis: 'نام سایت/کانال',
+        country: '',
+        scope: 'iran'
+      );
+    }
+
+    final abroad = abroadIn(trimmedName);
+    if (abroad.city.isNotEmpty || abroad.country.isNotEmpty) {
+      return (
+        city: abroad.city.isEmpty ? 'نامشخص' : abroad.city,
+        basis: abroad.city.isNotEmpty
+            ? 'نام شهر خارجی در نام منبع'
+            : 'نام کشور خارجی در نام منبع',
+        country: abroad.country,
+        scope: 'abroad'
+      );
+    }
+
+    // Weakest rung: the seller's own address/handle. A social channel often
+    // has no other text at all («instagram:ahanalat.shiraz» exists, its bio
+    // is not public).
+    final fromUrl = cityInUrl([url, key, trimmedName]);
+    if (fromUrl.isNotEmpty) {
+      return (
+        city: fromUrl,
+        basis: 'نشانی اینترنتی/شناسه منبع',
+        country: '',
+        scope: 'iran'
+      );
+    }
+    return base;
   }
 
   static String _city(String value) {
@@ -840,7 +951,7 @@ extension on Quote {
 }
 
 class _PlaceEvidence {
-  final String address, addressCity, mapsCity, mapsProvince;
+  final String address, addressCity, mapsCity, mapsProvince, mapsCountry;
   final String phoneCity, phoneProvince;
   final bool mapsFromCoordinates, phoneCounty, phoneFull;
   final Map<String, String> phoneEvidence, mapsEvidence;
@@ -849,6 +960,7 @@ class _PlaceEvidence {
       required this.addressCity,
       required this.mapsCity,
       required this.mapsProvince,
+      required this.mapsCountry,
       required this.mapsFromCoordinates,
       required this.phoneCity,
       required this.phoneProvince,

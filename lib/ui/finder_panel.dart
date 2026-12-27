@@ -30,9 +30,13 @@ class _FinderPanelState extends State<FinderPanel> {
 
   static String status(FinderEntry e) {
     final note = e.note.isEmpty ? '' : ' • ${e.note}';
+    // Two different axes, shown as two different things: the place the
+    // advertisement is *placed* on (platform), and the seller's own city.
+    final cityText = e.city.isEmpty ? '' : ' • ${e.city} (${e.cityBasis})';
+    final platform = ' • پلتفرم: ${e.platformName} (${e.platformScopeName})';
     switch (e.handoff) {
       case 'accepted':
-        return 'پذیرفته‌شده و روشن${e.city.isEmpty ? '' : ' • ${e.city} (${e.cityBasis})'}$note';
+        return 'پذیرفته‌شده و روشن$cityText$platform$note';
       case 'wait':
         return e.handoffTries == 0
             ? 'تحویل به برنامه: در نوبت هوش جستجوگر ۱'
@@ -60,8 +64,13 @@ class _FinderPanelState extends State<FinderPanel> {
         case 'ok':
           ok.add(p.title);
         case 'net':
-        case 'refused':
-        case 'unreadable':
+        case 'refused': // legacy code, kept for saved state
+        case 'unreadable': // legacy code, kept for saved state
+        case 'blocked':
+        case 'bad_json':
+        case 'http_error':
+        case 'empty_streak':
+        case 'unrelated':
           restingCount++;
         default:
           readyCount++;

@@ -598,12 +598,12 @@ void main() {
       expect(r.single.text, 'فروش آهن قیمت میلگرد');
     });
     test('preferred EdgeSearch APIs parse their JSON result schema', () {
-      expect(finderProviders.length, 11);
+      expect(finderProviders.length, 8);
       expect(finderProviders.take(2).map((p) => p.id).toList(),
           ['ihack', 'edgesearch']);
       for (final p in finderProviders.take(2)) {
         expect(p.preferred, isTrue);
-        expect(p.siteOperator, isFalse);
+        expect(p.siteOperator, isTrue);
         expect(p.url('قیمت میلگرد').path, '/api/v1/search');
         expect(p.url('قیمت میلگرد').queryParameters['q'], 'قیمت میلگرد');
       }
@@ -1225,12 +1225,14 @@ void main() {
       ]);
       await f.runSlice(maxSteps: 6);
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-      expect(f.state.cooldown['ddg']! - now, closeTo(3 * 3600, 60));
-      expect(f.state.cooldown['bing']! - now, closeTo(3600, 60));
+      // A refusal is no longer one flat three hours: a bot block rests 20m,
+      // an unrelated answer 45m (the server's own scale, 2026-12-27).
+      expect(f.state.cooldown['ddg']! - now, closeTo(20 * 60, 60));
+      expect(f.state.cooldown['bing']! - now, closeTo(45 * 60, 60));
       expect(asked.where((h) => h == 'html.duckduckgo.com').length, 1);
       expect(asked.where((h) => h == 'www.bing.com').length, 1);
-      expect(f.state.providerNote['ddg'], startsWith('refused|'));
-      expect(f.state.providerNote['bing'], startsWith('unreadable|'));
+      expect(f.state.providerNote['ddg'], startsWith('blocked|'));
+      expect(f.state.providerNote['bing'], startsWith('unrelated|'));
       // Nothing from the misleading answer reached the lists, the question
       // was not counted as answered, and the lists are not held open.
       expect(f.state.entries, isEmpty);
@@ -1439,8 +1441,8 @@ void main() {
         final s = c.finder.state..beginRound(100);
         s.providerNote['ddg-lite'] = 'net|100';
         s.cooldown['ddg-lite'] = 9999999999;
-        s.providerNote['yahoo'] = 'refused|100';
-        s.cooldown['yahoo'] = 9999999999;
+        s.providerNote['bing'] = 'refused|100';
+        s.cooldown['bing'] = 9999999999;
         s.cooldown['h:t.me'] = 9999999999;
         s.hostFails['t.me'] = 2;
         s.offer(classifyLink('https://t.me/steel_retry')!,
@@ -1456,7 +1458,7 @@ void main() {
         expect(c.finder.state.cooldown.containsKey('ddg-lite'), false);
         expect(c.finder.state.cooldown.containsKey('h:t.me'), false);
         expect(c.finder.state.hostFails, isEmpty);
-        expect(c.finder.state.cooldown.containsKey('yahoo'), true);
+        expect(c.finder.state.cooldown.containsKey('bing'), true);
         // Transient network-deferred handoff entry is immediately due again!
         expect(c.finder.state.entry('telegram:steel_retry')!.handoffAt, 0);
       } finally {
@@ -1519,7 +1521,7 @@ void main() {
           providerGap: Duration.zero,
           providers: [
             finderProviders.firstWhere((p) => p.id == 'ddg-lite'),
-            finderProviders.firstWhere((p) => p.id == 'yahoo'),
+            finderProviders.firstWhere((p) => p.id == 'ddg'),
             finderProviders.firstWhere((p) => p.id == 'bing'),
           ], client: MockClient((r) async {
         counts.update(r.url.host, (v) => v + 1, ifAbsent: () => 1);
@@ -1531,7 +1533,7 @@ void main() {
       }));
       await f.runSlice(maxSteps: 9);
       expect(counts['lite.duckduckgo.com'], 3);
-      expect(counts['uk.search.yahoo.com'], 3);
+      expect(counts['html.duckduckgo.com'], 3);
       expect(counts['www.bing.com'], 3);
     });
 
@@ -1558,8 +1560,9 @@ void main() {
         'edgesearch.alisportrst.workers.dev',
         'html.duckduckgo.com',
       ]);
-      expect(f.state.providerNote['ihack'], startsWith('refused|'));
-      expect(f.state.providerNote['edgesearch'], startsWith('refused|'));
+      // A 503 from the preferred APIs is a block (20m), not a flat refusal.
+      expect(f.state.providerNote['ihack'], startsWith('blocked|'));
+      expect(f.state.providerNote['edgesearch'], startsWith('blocked|'));
     });
   });
 }

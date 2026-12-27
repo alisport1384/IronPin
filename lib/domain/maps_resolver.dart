@@ -139,6 +139,7 @@ class MapsResolver {
     }
     final parts = <String>[
       if (info.hasCoordinates) 'مختصات ${info.coordinates}',
+      if (info.country.isNotEmpty) 'بیرون از ایران (${info.country})',
       if (info.placeName.isNotEmpty) 'مکان «${info.placeName}»',
       if (info.city.isNotEmpty)
         'شهر ${info.city}${info.cityBasis == 'مختصات' ? ' (از مختصات)' : ''}',

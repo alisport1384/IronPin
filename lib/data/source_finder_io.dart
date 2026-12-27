@@ -22,8 +22,9 @@ import 'store.dart';
 ///
 /// Only public pages are read: the answer page of a public search, the public
 /// preview of a channel and the page of a website. No login, no API key, no
-/// CAPTCHA is ever answered — a search page that refuses is left alone for
-/// hours and the reason is written down.
+/// CAPTCHA is ever answered — a search page that refuses is left alone, on
+/// the server's own scale (bad JSON 15 minutes, a block 20–30), and the
+/// reason is written down.
 
 /// The same identity every other request of the app uses on seller pages.
 const finderAgent = 'IronPin/0.5 (public price reader)';
@@ -153,6 +154,10 @@ class FinderJudged {
   final String title, site, contact;
   final bool table, sells;
 
+  /// Where the seller's own page puts the seller — resolved from the full
+  /// page text in the isolate, the same way the server judges a page.
+  final String placeCity, placeBasis, placeCountry, placeScope;
+
   /// How much visible text the page had (a channel without a public preview
   /// has almost none).
   final int textLength;
@@ -164,11 +169,21 @@ class FinderJudged {
       required this.table,
       required this.sells,
       required this.textLength,
-      required this.links});
+      required this.links,
+      required this.placeCity,
+      required this.placeBasis,
+      required this.placeCountry,
+      required this.placeScope});
 }
 
 FinderJudged judgeFinderPage(Map<String, String> input) {
   final page = readFinderPage(input);
+  final place = Searcher.placeOfSource(
+      name: page.title.isNotEmpty ? page.title : (input['name'] ?? ''),
+      contact: Searcher.contactLines(page.text),
+      text: page.text,
+      url: input['url'] ?? '',
+      key: input['key'] ?? '');
   return FinderJudged(
       title: page.title,
       site: page.site,
@@ -176,7 +191,11 @@ FinderJudged judgeFinderPage(Map<String, String> input) {
       sells: sellsGoods('${page.title}\n${page.text}'),
       contact: Searcher.contactLines(page.text),
       textLength: page.text.trim().length,
-      links: page.links);
+      links: page.links,
+      placeCity: place.city,
+      placeBasis: place.basis,
+      placeCountry: place.country,
+      placeScope: place.scope);
 }
 
 /// A public search page the app may ask. Only address formats that were
@@ -191,14 +210,16 @@ FinderJudged judgeFinderPage(Map<String, String> input) {
 /// * `edgesearch` — preferred EdgeSearch-compatible JSON API
 ///   (`edgesearch.alisportrst.workers.dev`).
 /// * `ddg-lite` — DuckDuckGo Lite SSR table page (`lite.duckduckgo.com`).
-/// * `yahoo` — Yahoo UK SSR web search (`uk.search.yahoo.com`), honours `site:`.
 /// * `bing` — Bing RSS result feed (`format=rss`), honours `site:`.
 /// * `ddg` — DuckDuckGo non-JS HTML (`html.duckduckgo.com`), honours `site:`.
 /// * `naver` — Naver web search (`search.naver.com`), independent index.
 /// * `bing-html` — Bing standard SSR HTML (`www.bing.com/search`).
-/// * `yahoo-ca` — Yahoo Canada SSR web search (`ca.search.yahoo.com`).
 /// * `gerdoo` — Iranian domestic meta-search (`gerdoo.me`), reachable on NIN.
-/// * `zarebin` — Iranian domestic search API (`zarebin.ir`), reachable on NIN.
+///
+/// `yahoo`, `yahoo-ca` and `zarebin` were dropped from the active list after
+/// the external scanner's ~6 000 searches returned nothing from them (see the
+/// parity report); their parsers stay so already-saved pages can still be
+/// read.
 class FinderProvider {
   final String id, title;
   final Uri Function(String query) url;
@@ -214,19 +235,13 @@ class FinderProvider {
 
 Uri _duckLiteUrl(String q) =>
     Uri.https('lite.duckduckgo.com', '/lite/', {'q': q});
-Uri _yahooUkUrl(String q) =>
-    Uri.https('uk.search.yahoo.com', '/search', {'p': q});
 Uri _bingUrl(String q) =>
     Uri.https('www.bing.com', '/search', {'q': q, 'format': 'rss'});
 Uri _duckUrl(String q) => Uri.https('html.duckduckgo.com', '/html/', {'q': q});
 Uri _naverUrl(String q) =>
     Uri.https('search.naver.com', '/search.naver', {'where': 'web', 'query': q});
 Uri _bingHtmlUrl(String q) => Uri.https('www.bing.com', '/search', {'q': q});
-Uri _yahooCaUrl(String q) =>
-    Uri.https('ca.search.yahoo.com', '/search', {'p': q});
 Uri _gerdooUrl(String q) => Uri.https('gerdoo.me', '/search/', {'query': q});
-Uri _zarebinUrl(String q) => Uri.https(
-    'zarebin.ir', '/gse/api/search/', {'q': q, 'page': '1', 'query_source': 'user'});
 Uri _ihackUrl(String q) =>
     Uri.https('search.ihack.uk', '/api/v1/search', {'q': q});
 Uri _edgeSearchUrl(String q) => Uri.https(
@@ -234,28 +249,20 @@ Uri _edgeSearchUrl(String q) => Uri.https(
 
 const finderProviders = [
   FinderProvider('ihack', 'آی‌هک', _ihackUrl,
-      siteOperator: false,
       preferred: true,
       timeout: Duration(seconds: 18)),
   FinderProvider('edgesearch', 'EdgeSearch', _edgeSearchUrl,
-      siteOperator: false,
       preferred: true,
       timeout: Duration(seconds: 18)),
   FinderProvider('ddg-lite', 'داک‌داک‌گو سبک', _duckLiteUrl),
-  FinderProvider('yahoo', 'یاهو', _yahooUkUrl,
-      timeout: Duration(seconds: 12)),
   FinderProvider('bing', 'بینگ', _bingUrl),
   FinderProvider('ddg', 'داک‌داک‌گو', _duckUrl),
   FinderProvider('naver', 'نیور', _naverUrl,
       siteOperator: false, timeout: Duration(seconds: 12)),
   FinderProvider('bing-html', 'بینگ وب', _bingHtmlUrl,
       timeout: Duration(seconds: 12)),
-  FinderProvider('yahoo-ca', 'یاهو ۲', _yahooCaUrl,
-      timeout: Duration(seconds: 12)),
   FinderProvider('gerdoo', 'گردو', _gerdooUrl,
       siteOperator: false, timeout: Duration(seconds: 18)),
-  FinderProvider('zarebin', 'ذره‌بین', _zarebinUrl,
-      timeout: Duration(seconds: 14)),
 ];
 
 final _yahooRu = RegExp(r'/RU=([^/]+)/R[KO]=');
@@ -538,6 +545,55 @@ List<FinderAnchor> readSearchResults(Map<String, String> input) {
 }
 
 /// Whether a search page answered with a bot-challenge or rate-limit wall.
+/// How long a search page that refuses is left alone — the external scanner's
+/// own three-tier scale instead of one flat three hours (2026-12-27): a bad
+/// JSON answer 15 minutes, a bot block 20 (30 for HTTP 429), an HTTP error 8.
+/// A wrong verdict here used to take healthy engines out of service for the
+/// rest of the day.
+(int seconds, String code, String why) challengeRest(
+    String providerId, int status, String body, String title) {
+  if (_isEdgeSearchProvider(providerId) &&
+      status == 200 &&
+      _edgeSearchResultItems(body) == null) {
+    return (
+      15 * 60,
+      'bad_json',
+      'پاسخ JSON صفحه جستجوی $title معتبر نبود؛ ۱۵ دقیقه کنار گذاشته شد و دوباره پرسیده می‌شود.'
+    );
+  }
+  final head = body.length > 30000 ? body.substring(0, 30000) : body;
+  final bot = RegExp(
+          r'anomaly-modal|cc=captcha|captcha-delivery|cf-browser-verification|please verify you are a human|unusual traffic|bot detection',
+          caseSensitive: false)
+      .hasMatch(head);
+  if (status == 429) {
+    return (
+      30 * 60,
+      'blocked',
+      'صفحه جستجوی $title درخواست‌های پیاپی را محدود کرد (429)؛ ۳۰ دقیقه کنار گذاشته شد.'
+    );
+  }
+  if (status == 403 || status == 202 || status == 503 || bot) {
+    return (
+      20 * 60,
+      'blocked',
+      'صفحه جستجوی $title پاسخ را محدود کرد ($status)؛ ۲۰ دقیقه کنار گذاشته شد.'
+    );
+  }
+  if (status >= 400) {
+    return (
+      8 * 60,
+      'http_error',
+      'صفحه جستجوی $title پاسخ نداد ($status)؛ ۸ دقیقه کنار گذاشته شد.'
+    );
+  }
+  return (
+    20 * 60,
+    'blocked',
+    'صفحه جستجوی $title پاسخ را محدود کرد؛ ۲۰ دقیقه کنار گذاشته شد.'
+  );
+}
+
 bool isSearchChallenge(String providerId, int status, String body) {
   if (status != 200) return true;
   if (_isEdgeSearchProvider(providerId)) {
@@ -821,7 +877,8 @@ class SourceFinder {
       required bool hinted,
       required int now,
       String name = '',
-      bool inner = false}) {
+      bool inner = false,
+      ({String city, String basis, String country, String scope})? place}) {
     if (link.kind == 'site' && isDirectoryHost(link.host)) {
       if (hinted &&
           state.queue.where((t) => t.type == 'P').length < 40 &&
@@ -837,7 +894,8 @@ class SourceFinder {
         now: now,
         name: name,
         inner: inner,
-        known: known);
+        known: known,
+        place: place);
   }
 
   /// Gives the searcher its starting points once: the research lists shipped
@@ -905,8 +963,9 @@ class SourceFinder {
   /// Pages above this size are judged on a second isolate.
   static const inlineLimit = 16000;
 
-  Future<FinderJudged> _read(String url, String body) async {
-    final input = {'url': url, 'body': body};
+  Future<FinderJudged> _read(String url, String body,
+      {String name = '', String key = ''}) async {
+    final input = {'url': url, 'body': body, 'name': name, 'key': key};
     if (body.length < inlineLimit) return judgeFinderPage(input);
     try {
       return await compute(judgeFinderPage, input);
@@ -1205,9 +1264,10 @@ class SourceFinder {
           });
     }
     if (isSearchChallenge(p.id, got.status, got.body)) {
-      // The page asked not to be read by a program. It is not argued with.
-      _rest(p, now, 3 * 3600, 'refused',
-          'صفحه جستجوی ${p.title} پاسخ نداد (${got.status})؛ چند ساعت کنار گذاشته شد.');
+      // The page asked not to be read by a program. It is not argued with —
+      // it is left alone on the server's own scale (see [challengeRest]).
+      final rest = challengeRest(p.id, got.status, got.body, p.title);
+      _rest(p, now, rest.$1, rest.$2, rest.$3);
       return _Outcome(note: state.lastError);
     }
     final input = {'provider': p.id, 'body': got.body};
@@ -1227,8 +1287,8 @@ class SourceFinder {
       if (streak >= 3 && !saysNoResults(got.body)) {
         // Three empty answers in a row: the page changed or holds back.
         _emptyStreak[p.id] = 0;
-        _rest(p, now, 3600, 'unreadable',
-            'پاسخ صفحه جستجوی ${p.title} خوانده نشد؛ یک ساعت کنار گذاشته شد.');
+        _rest(p, now, 45 * 60, 'empty_streak',
+            'سه پاسخ خالی پیاپی از صفحه جستجوی ${p.title}؛ ۴۵ دقیقه کنار گذاشته شد.');
         return _Outcome(note: state.lastError);
       }
       // An honest "nothing found": the question is answered.
@@ -1238,8 +1298,8 @@ class SourceFinder {
       return const _Outcome();
     }
     if (!answersQuestion(task.value, results)) {
-      _rest(p, now, 3600, 'unreadable',
-          'پاسخ صفحه جستجوی ${p.title} به پرسش ربطی نداشت؛ یک ساعت کنار گذاشته شد.');
+      _rest(p, now, 45 * 60, 'unrelated',
+          'پاسخ صفحه جستجوی ${p.title} به پرسش ربطی نداشت؛ ۴۵ دقیقه کنار گذاشته شد.');
       return _Outcome(note: state.lastError);
     }
     _emptyStreak[p.id] = 0;
@@ -1251,11 +1311,15 @@ class SourceFinder {
       // A website must already be described as selling goods in the answer;
       // a channel is read anyway, its own page decides.
       if (link.kind == 'site' && !hinted) continue;
+      // The search answer may itself say where the seller is («… مشهد …»);
+      // the full page replaces this guess at verify time.
+      final serpPlace = Searcher.placeOfText(r.text);
       _offer(link,
           from: 'جستجو (${p.title}): ${task.value}',
           depth: 0,
           hinted: hinted,
-          now: now);
+          now: now,
+          place: serpPlace.city.isEmpty ? null : serpPlace);
     }
     state.searches++;
     skip.add(task.value);
@@ -1320,13 +1384,21 @@ class SourceFinder {
       state.failed(entry, 'پاسخ عمومی ${got.status}');
       return const _Outcome();
     }
-    final page = await _read(url, got.body);
+    final page = await _read(url, got.body,
+        name: entry.name, key: entry.key);
     if (!page.sells) {
       // A channel whose public page shows no posts cannot speak for itself;
       // it stays only if the place that named it spoke of selling goods.
       if (entry.kind != 'site' && entry.hinted && page.textLength < 200) {
         state.confirm(entry,
-            name: page.title, note: 'پیش‌نمایش عمومی پیام نداشت');
+            name: page.title,
+            note: 'پیش‌نمایش عمومی پیام نداشت',
+            place: (
+              city: page.placeCity,
+              basis: page.placeBasis,
+              country: page.placeCountry,
+              scope: page.placeScope
+            ));
       } else {
         state.discard(entry);
       }
@@ -1336,7 +1408,13 @@ class SourceFinder {
         name: page.title,
         contact: page.contact,
         site: page.site,
-        table: page.table);
+        table: page.table,
+        place: (
+          city: page.placeCity,
+          basis: page.placeBasis,
+          country: page.placeCountry,
+          scope: page.placeScope
+        ));
     state.pages++;
     if (entry.depth >= FinderState.maxDepth) return const _Outcome();
     var sites = 0;
@@ -1442,10 +1520,16 @@ class SourceFinder {
     for (final e in state.waiting(_now(), limit: where == null ? limit : 400)) {
       if (where != null && !where(e)) continue;
       if (out.length >= limit) break;
-      if (e.city.isEmpty && e.contact.isNotEmpty) {
-        final place = Searcher.placeOfText(e.contact);
+      if (e.city.isEmpty) {
+        // Either the page named no place or this entry never reached
+        // `confirm` with a judged page: resolve from everything the source
+        // itself wrote — its page lines, its name, its address/handle.
+        final place = Searcher.placeOfSource(
+            name: e.name, contact: e.contact, url: e.url, key: e.key);
         e.city = place.city;
         e.cityBasis = place.basis;
+        e.cityCountry = place.country;
+        e.cityScope = place.scope;
       }
       final endpoint = endpointOf(e);
       if (endpoint == null) {

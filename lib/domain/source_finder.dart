@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'platform_scope.dart';
 import 'product_text.dart';
 
 /// هوش جستجوگر ۲ — the list builder.
@@ -36,7 +37,7 @@ class FinderLink {
   final String url;
 
   /// `site`, `telegram`, `instagram`, `whatsapp`, `eitaa`, `bale`, `rubika`,
-  /// `soroush`, `igap` or `gap`.
+  /// `soroush`, `igap`, `gap` or `virasty`.
   final String kind;
 
   /// Identity used for de-duplication.
@@ -50,6 +51,14 @@ class FinderLink {
 
   /// Host of a website link; empty for a channel.
   String get host => kind == 'site' ? Uri.parse(url).host : '';
+
+  /// The place the advertisement is *placed* on: `iran` / `foreign` / `web`
+  /// (the server's `platform_scope`). A property of the platform, never of
+  /// the text.
+  String get platformScope => platformScopeOf(kind);
+
+  /// Persian name of the platform, e.g. «تلگرام»; empty when unknown.
+  String get platformName => platformNameOf(kind);
 }
 
 const _messengers = <String, (String, int, bool)>{
@@ -63,6 +72,8 @@ const _messengers = <String, (String, int, bool)>{
   'splus.ir': ('soroush', FinderPart.domestic, false),
   'igap.net': ('igap', FinderPart.domestic, false),
   'gap.im': ('gap', FinderPart.domestic, false),
+  'virasty.com': ('virasty', FinderPart.domestic, false),
+  'virasty.ir': ('virasty', FinderPart.domestic, false),
 };
 
 const _canonicalHost = {
@@ -74,6 +85,7 @@ const _canonicalHost = {
   'soroush': 'splus.ir',
   'igap': 'igap.net',
   'gap': 'gap.im',
+  'virasty': 'virasty.com',
 };
 
 /// Path words of the messengers that are functions, not channels.
@@ -469,6 +481,28 @@ String finderHash(String value) {
 class FinderEntry {
   String url, kind, key, name, from, contact, note, city, cityBasis;
 
+  /// Country of the resolved place when it is outside Iran («امارات»…), `''`
+  /// when in Iran or unknown. The finder only reads Iranian prices, so this
+  /// is always a stated fact, never a guess.
+  String cityCountry;
+
+  /// `iran`, `abroad` or `unknown` — the same distinction the external
+  /// scanner keeps as `place_scope`. This is the *seller's place*; it never
+  /// names the platform axis (see [platformScope]).
+  String cityScope;
+
+  /// The place the advertisement is *placed* on: `iran` (ایتا/بله/…),
+  /// `foreign` (تلگرام/اینستاگرام/واتساپ) or `web` (وب‌سایت) — the server's
+  /// `platform_scope`. Derived from the kind of the link; a property of the
+  /// platform, never of the text, so it can never be guessed wrong.
+  String get platformScope => platformScopeOf(kind);
+
+  /// Persian name of the platform itself, e.g. «تلگرام».
+  String get platformName => platformNameOf(kind);
+
+  /// Display name of the axis, e.g. «پیام‌رسان خارجی».
+  String get platformScopeName => platformScopeNameOf(kind);
+
   /// The name a website gives itself (`og:site_name`), when it states one.
   String site;
   int part, depth, tries, at;
@@ -504,6 +538,8 @@ class FinderEntry {
       this.note = '',
       this.city = '',
       this.cityBasis = '',
+      this.cityCountry = '',
+      this.cityScope = '',
       this.site = '',
       this.table = false,
       this.depth = 0,
@@ -517,8 +553,14 @@ class FinderEntry {
       this.handoffAt = 0,
       this.applied = false});
 
-  bool get readable => !const {'instagram', 'whatsapp', 'soroush', 'igap', 'gap'}
-      .contains(kind);
+  bool get readable => !const {
+        'instagram',
+        'whatsapp',
+        'soroush',
+        'igap',
+        'gap',
+        'virasty',
+      }.contains(kind);
   String get host => kind == 'site' ? Uri.parse(url).host : '';
   String get title => name.isEmpty ? url : name;
 
@@ -531,6 +573,8 @@ class FinderEntry {
         if (note.isNotEmpty) 'o': note,
         if (city.isNotEmpty) 'ci': city,
         if (cityBasis.isNotEmpty) 'cb': cityBasis,
+        if (cityCountry.isNotEmpty) 'cc': cityCountry,
+        if (cityScope.isNotEmpty) 'cs': cityScope,
         if (site.isNotEmpty) 'sn': site,
         if (table) 'tb': 1,
         if (depth != 0) 'd': depth,
@@ -571,6 +615,8 @@ class FinderEntry {
         note: s('o', 100),
         city: s('ci', 30),
         cityBasis: s('cb', 40),
+        cityCountry: s('cc', 30),
+        cityScope: s('cs', 10),
         site: s('sn', 40),
         table: raw['tb'] == 1,
         depth: n('d'),
@@ -733,7 +779,8 @@ class FinderState {
       required int now,
       String name = '',
       bool inner = false,
-      Set<String> known = const {}}) {
+      Set<String> known = const {},
+      ({String city, String basis, String country, String scope})? place}) {
     if (depth > maxDepth) return false;
     if (known.contains(link.key) ||
         (link.kind == 'site' && known.contains('host:${link.host}'))) {
@@ -765,6 +812,10 @@ class FinderState {
         at: now,
         hinted: hinted,
         inner: inner,
+        city: place == null ? '' : _clip(place.city, 30),
+        cityBasis: place == null ? '' : _clip(place.basis, 40),
+        cityCountry: place == null ? '' : _clip(place.country, 30),
+        cityScope: place == null ? '' : _clip(place.scope, 10),
         state: link.readable ? 'new' : 'unreadable',
         note: link.readable ? '' : 'خواندن این شبکه بدون ورود ممکن نیست'));
     return true;
@@ -818,13 +869,23 @@ class FinderState {
       String contact = '',
       String note = '',
       String site = '',
-      bool table = false}) {
+      bool table = false,
+      ({String city, String basis, String country, String scope})? place}) {
     e.state = 'ok';
     if (name.isNotEmpty) e.name = _clip(name, 60);
     e.contact = _clip(contact, 200);
     e.note = _clip(note, 100);
     e.site = _clip(site, 40);
     if (table) e.table = true;
+    // The full page is the strongest evidence the source ever gave; a serp
+    // guess is replaced by it — but a page that names no city keeps the
+    // guess it arrived with.
+    if (place != null && place.city.isNotEmpty) {
+      e.city = _clip(place.city, 30);
+      e.cityBasis = _clip(place.basis, 40);
+      e.cityCountry = _clip(place.country, 30);
+      e.cityScope = _clip(place.scope, 10);
+    }
     if (e.handoff.isEmpty && deliverable(e)) {
       e.handoff = 'wait';
       emptyQueueRounds = 0;

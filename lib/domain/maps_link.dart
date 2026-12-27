@@ -1,3 +1,4 @@
+import 'abroad_places.dart';
 import 'geo_city.dart';
 import 'market.dart' show latin;
 import 'phone_city.dart' show cityLatinNames, knownCities;
@@ -28,6 +29,11 @@ class MapsInfo {
   /// Province of the coordinates (or of the named city), `''` when unknown.
   final String province;
 
+  /// Country of a pin that resolved outside Iran (`امارات`…), `''` otherwise.
+  /// A pin in Iran, or a bare place name, carries none — the app reads
+  /// Iranian prices, so «بیرون از ایران» is always stated, never guessed.
+  final String country;
+
   /// How [city] was reached: `نام مکان` (written in the link) or `مختصات`
   /// (the coordinates fall in, or nearest to, that city).
   final String cityBasis;
@@ -47,9 +53,12 @@ class MapsInfo {
     this.province = '',
     this.cityBasis = '',
     this.cityKm,
+    this.country = '',
   });
 
-  bool get hasCoordinates => lat != null && lng != null && inIran;
+  /// True for every pin we actually read, in Iran or not — a foreign pin is
+  /// a fact, not a mistake. [inIran] says which side of the border it is.
+  bool get hasCoordinates => lat != null && lng != null && (inIran || country.isNotEmpty);
   bool get hasCity => city.isNotEmpty;
 
   String get coordinates => hasCoordinates
@@ -69,7 +78,9 @@ class MapsInfo {
         kind == 'لینک کوتاه'
             ? 'لینک کوتاه؛ مختصات داخل آدرس نیست و بازکردن آن نیازمند اینترنت است'
             : 'آدرس بدون مختصات',
-      if (lat != null && lng != null && !inIran) 'مختصات بیرون از ایران؛ رد شد',
+      if (country.isNotEmpty) 'بیرون از ایران ($country)',
+      if (country.isEmpty && lat != null && lng != null && !inIran)
+        'مختصات بیرون از ایران؛ رد شد',
     ];
     return parts.join(' • ');
   }
@@ -170,21 +181,36 @@ MapsInfo parseMapsUrl(String raw) {
     }
   }
 
-  final inIran = lat != null &&
+  // A pin inside Iran's bounding box can still be دبی: the box covers the
+  // whole Gulf coast. The side of the border is decided by which city —
+  // Iranian or foreign — is nearer to the pin, never by the box alone.
+  final inBox = lat != null &&
       lng != null &&
       lat! >= 24.5 &&
       lat! <= 40.0 &&
       lng! >= 43.5 &&
       lng! <= 63.5;
+  final iranHit = inBox ? Geo.nearest(lat!, lng!) : null;
+  final foreignHit =
+      lat != null && lng != null ? nearestForeignCity(lat!, lng!) : null;
+  // Closer to a foreign city than to any Iranian one → the pin is not in
+  // Iran, even though Iran's bounding box covers the whole Gulf coast.
+  final foreignWins =
+      foreignHit != null && (iranHit == null || foreignHit.km < iranHit.km);
+  final inIran = inBox && !foreignWins;
 
   // A city named inside the place name or the query is written evidence.
   final named = cityInText('$place ${_decode(url)}');
   // Coordinates answer with the city they fall in; a place name the seller
   // typed is still the stronger statement and is kept when both exist.
   final hit = inIran ? Geo.nearest(lat!, lng!) : null;
-  final city = named.isNotEmpty ? named : (hit?.city.name ?? '');
+  final city = named.isNotEmpty
+      ? named
+      : (hit?.city.name ?? (foreignWins ? foreignHit.name : ''));
   final province = hit?.city.province ??
       (named.isEmpty ? '' : Geo.provinceOf(named));
+  final country =
+      named.isEmpty && foreignWins ? foreignHit.country : '';
 
   final kind = (lat != null && lng != null)
       ? 'مختصات'
@@ -207,7 +233,8 @@ MapsInfo parseMapsUrl(String raw) {
           : named.isNotEmpty
               ? 'نام مکان'
               : 'مختصات',
-      cityKm: named.isEmpty ? hit?.km : null);
+      cityKm: named.isEmpty ? (hit?.km ?? foreignHit?.km) : null,
+      country: country);
 }
 
 String _decode(String value) {
@@ -334,4 +361,127 @@ Map<String, String> mapsEvidence(String text) {
         : withCity.city;
   }
   return out;
+}
+
+/* ------------------------------------------------- presence (P1 port) --- */
+
+/// Words that say the seller *is here*: an office, a warehouse, a shop, a
+/// branch, a loading place. «ارسال به تهران» is a destination, «دفتر در
+/// تهران» is presence, so the destination words are deliberately not in this
+/// list.
+final RegExp _presenceWords = RegExp(
+    r'(?:دفتر|انبار|فروشگاه|نمایندگی|شعبه|کارگاه|محل\s*بارگیری|مستقر|حضور|در\s+خدمت|ما\s+در|فروشنده|توزیع|پخش|انبارمان|دفترمان)');
+
+/// «ارسال به مشهد» / «تحویل در تبریز»: a destination, never the seller's place.
+final RegExp _destinationBefore = RegExp(
+    r'(?:ارسال|تحویل|حمل|صادرات|فرستادن|پست)\s+(?:به|در|تا)\s*$');
+
+/// City named by a sentence about the seller's own presence, without a
+/// written address label («فروشنده میلگرد در مشهد موجود است»، «انبار ما در
+/// بناب»).
+///
+/// This is the one rung the app was missing between the landline ladder and
+/// the abroad rung. The guard is the app's own adjacency rule (a product word
+/// directly before the city), not the full mill-brand machinery, which stays
+/// on the server — a presence sentence is only trusted when one of the
+/// presence words sits in the same breath as the city.
+({String city, String province, String mention})? presencePlace(String text) {
+  final t = latin(text);
+  if (t.isEmpty) return null;
+  for (final m in _cityPattern.allMatches(t)) {
+    final hit = m[0]!;
+    final before = t.substring(m.start - 60 < 0 ? 0 : m.start - 60, m.start);
+    final after = t.substring(m.end, (m.end + 40).clamp(0, t.length));
+    if (_millContext.hasMatch(before)) continue;
+    if (_destinationBefore.hasMatch(before)) continue;
+    if (!_presenceWords.hasMatch(before) && !_presenceWords.hasMatch(after)) {
+      continue;
+    }
+    final city = _cityByKey[Geo.key(hit)];
+    if (city == null) continue;
+    return (city: city, province: Geo.provinceOf(city), mention: hit.trim());
+  }
+  // A Latin-spelled city enjoys the same rule.
+  final lower = t.toLowerCase();
+  for (final m in _latinCityPattern.allMatches(lower)) {
+    final before = lower.substring(m.start - 60 < 0 ? 0 : m.start - 60, m.start);
+    final after = lower.substring(m.end, (m.end + 40).clamp(0, lower.length));
+    if (_destinationBefore.hasMatch(before)) continue;
+    if (!_presenceWords.hasMatch(before) && !_presenceWords.hasMatch(after)) {
+      continue;
+    }
+    final city = cityLatinNames[m[0]!] ?? '';
+    if (city.isEmpty) continue;
+    return (city: city, province: Geo.provinceOf(city), mention: m[0]!);
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------ url rung --- */
+
+/// Well-known platform prefixes that introduce a handle («instagram:…»).
+final RegExp _keyPrefix = RegExp(
+    r'^(?:site|instagram|telegram|t\.me|eitaa|whatsapp|soroush|igap|gap|rubika|bale|aparat|youtube|linkedin|facebook):',
+    caseSensitive: false);
+
+/// A slug that is about a mill, a product or a price list, not about the
+/// seller's office.
+final RegExp _millSlug = RegExp(
+    r'^(?:foulad|foolad|ahan|steel|rebar|girder|sheet|mill|factory|price|prices|ferro|navdani|nabshi|forosh|shop|product|products)$',
+    caseSensitive: false);
+final RegExp _millWordFa = RegExp(
+    r'^(?:کارخانه|کارخانجات|قیمت|قیمتها|میلگرد|تیرآهن|نبشی|ناودانی|ورق|فولاد|محصول|محصولات|فروشگاه|نورد|ذوب)$');
+
+/// City named by the address of a source itself — a page path, a domain
+/// label or a social handle («instagram:ahanalat.shiraz», «assen.ir/factory/…»).
+///
+/// This is the weakest rung of the ladder: the seller types their own handle,
+/// so a city in it is a statement about themselves. A product path is not:
+/// «…/قیمت-میلگرد-نیشابور» is a mill, and a mill slug ends the reading.
+String cityInUrl(Iterable<String> parts) {
+  final raw = parts
+      .where((p) => p.trim().isNotEmpty)
+      .join(' ')
+      .replaceAll(RegExp(r'https?://', caseSensitive: false), ' ')
+      .replaceAll(RegExp(r'www\.', caseSensitive: false), ' ')
+      .replaceAll(_keyPrefix, ' ');
+  if (raw.isEmpty) return '';
+
+  final tokens = raw
+      .split(RegExp(r'[\s/?#&=,+;:]+'))
+      .where((token) => token.isNotEmpty);
+  var afterMill = false;
+  for (final token in tokens) {
+    var text = token;
+    try {
+      text = Uri.decodeComponent(token);
+    } catch (_) {
+      text = token;
+    }
+    final slugs = text
+        .split(RegExp(r'[-_.]+'))
+        .where((slug) => slug.isNotEmpty)
+        .toList();
+    final firstIsMill = slugs.isNotEmpty &&
+        (_millSlug.hasMatch(slugs.first) || _millWordFa.hasMatch(slugs.first));
+    if (afterMill || firstIsMill) {
+      afterMill = true;
+      continue;
+    }
+    afterMill = slugs.any((slug) =>
+        _millSlug.hasMatch(slug) || _millWordFa.hasMatch(slug));
+
+    final city = cityInText(text);
+    if (city.isEmpty) continue;
+    // «قیمت-میلگرد-نیشابور»: the mill guard works on the separators too.
+    final spaced = latin(text).replaceAll(RegExp(r'[-_.]+'), ' ');
+    final m = _cityPattern.firstMatch(spaced);
+    if (m != null) {
+      final before = spaced.substring(
+          m.start - 24 < 0 ? 0 : m.start - 24, m.start);
+      if (before.isNotEmpty && _millContext.hasMatch(before)) continue;
+    }
+    return city;
+  }
+  return '';
 }
