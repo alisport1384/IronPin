@@ -422,6 +422,94 @@ void main() {
   });
 
   test(
+      'skip mode X hours works in server (external) mode: fresh sources skipped, forceAll rescans, X=2h resets',
+      () async {
+    final store = await MarketStore.open(
+        dbPath: inMemoryDatabasePath, factory: databaseFactoryFfi);
+    final hits = <String, int>{};
+    const html = '''
+      <html><body><h2>قیمت میلگرد 16</h2>
+      <table><thead><tr><th>محصول</th><th>سایز</th><th>واحد</th><th>قیمت (تومان)</th></tr></thead>
+      <tbody><tr><td>میلگرد آجدار</td><td>16</td><td>کیلوگرم</td><td>28500</td></tr></tbody></table>
+      </body></html>''';
+    final client = MockClient((request) async {
+      final url = request.url.toString();
+      if (request.url.path == '/api/sources') {
+        return http.Response.bytes(
+            utf8.encode(jsonEncode({
+              'format': 'ironpin-sources-v1',
+              'epoch': 1,
+              'round': 1,
+              'sources': [
+                {
+                  'key': 'site:s1.srv.example/p',
+                  'url': 'https://s1.srv.example/p',
+                  'kind': 'site',
+                  'part': 0,
+                  'readable': true,
+                  'name': 'فروشنده اول',
+                  'city': 'تهران',
+                },
+                {
+                  'key': 'site:s2.srv.example/p',
+                  'url': 'https://s2.srv.example/p',
+                  'kind': 'site',
+                  'part': 0,
+                  'readable': true,
+                  'name': 'فروشنده دوم',
+                  'city': 'مشهد',
+                },
+              ],
+            })),
+            200,
+            headers: {'content-type': 'application/json'});
+      }
+      hits[url] = (hits[url] ?? 0) + 1;
+      return http.Response.bytes(utf8.encode(html), 200,
+          headers: {'content-type': 'text/html; charset=utf-8'});
+    });
+
+    final c = MarketController(store, client: SourceClient(client: client));
+    c.externalScanMode = true; // حالت سرور
+    try {
+      // First refresh scans both.
+      await c.refresh();
+      expect(hits['https://s1.srv.example/p'], 1);
+      expect(hits['https://s2.srv.example/p'], 1);
+
+      // X=2h mode: an immediate refresh skips both, even across a restart of
+      // the controller (state lives in persisted settings).
+      await c.setSkipScannedMode(true);
+      await c.setSkipScannedHours(2);
+      await c.refresh();
+      expect(hits['https://s1.srv.example/p'], 1);
+      expect(hits['https://s2.srv.example/p'], 1);
+      expect(c.refreshSkipped, 2);
+      expect(c.refreshBlockedReason, contains('2 ساعت'));
+
+      // ForceAll (long-press نوسازی): re-scan everything.
+      await c.refresh(forceAll: true);
+      expect(hits['https://s1.srv.example/p'], 2);
+      expect(hits['https://s2.srv.example/p'], 2);
+
+      // Simulate the passage of X=2 hours: scanning starts over from the
+      // first server source, in server order.
+      final past =
+          DateTime.now().toUtc().subtract(const Duration(hours: 2, minutes: 5));
+      for (final k in c.scannedAtMap.keys.toList()) {
+        c.scannedAtMap[k] = past;
+      }
+      await c.refresh();
+      expect(c.refreshSkipped, 0);
+      expect(hits['https://s1.srv.example/p'], 3);
+      expect(hits['https://s2.srv.example/p'], 3);
+    } finally {
+      c.dispose();
+      await store.close();
+    }
+  });
+
+  test(
       'X-hour skip mode preserves source order, skips scanned sources within X hours, and restarts from first source after X hours',
       () {
     final now = DateTime.utc(2026, 11, 24, 12, 0);

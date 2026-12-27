@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -42,14 +43,14 @@ class MarketBackup {
     if (dir == null) {
       throw const FileSystemException('Backup directory unavailable');
     }
-    final file =
-        File('$dir/export-${DateTime.now().microsecondsSinceEpoch}.jsonl');
+    final file = File(
+        '$dir/export-${DateTime.now().microsecondsSinceEpoch}.ironpin.jsonl.gz');
     try {
       await write(file);
       return await _channel.invokeMethod<String>('exportBackup', {
         'path': file.path,
         'name':
-            'IronPin-${DateTime.now().toUtc().toIso8601String().replaceAll(':', '-')}.ironpin.jsonl'
+            'IronPin-${DateTime.now().toUtc().toIso8601String().replaceAll(':', '-')}.ironpin.jsonl.gz'
       });
     } finally {
       if (await file.exists()) await file.delete();
@@ -67,16 +68,24 @@ class MarketBackup {
     }
   }
 
+  /// A destination whose name ends in `.gz` is gzip-compressed; anything else
+  /// keeps the plain NDJSON layout. The payload (line format and FNV-1a
+  /// checksum) is identical either way — only the container changes.
   Future<void> write(File file) async {
+    final compress = file.path.toLowerCase().endsWith('.gz');
     var checksum = 2166136261;
     final counts = {for (final t in _tables) t: 0};
-    final sink = file.openWrite(encoding: utf8);
+    final payload = StreamController<List<int>>();
+    final sink = file.openWrite();
+    final writing = (compress
+            ? payload.stream.transform(gzip.encoder)
+            : payload.stream)
+        .pipe(sink);
     Future<void> emit(List<Map<String, Object?>> records) async {
       final encoded =
           await compute(_encodeChunk, {'rows': records, 'checksum': checksum});
       checksum = encoded['checksum'] as int;
-      sink.write(encoded['text']);
-      await sink.flush();
+      payload.add(utf8.encode(encoded['text'] as String));
     }
 
     try {
@@ -113,26 +122,71 @@ class MarketBackup {
           }
         }
       });
-      sink.writeln(jsonEncode({
-        'end': true,
-        'counts': counts,
-        'algorithm': 'fnv1a32',
-        'checksum': checksum.toRadixString(16).padLeft(8, '0')
-      }));
-      await sink.flush();
+      payload.add(utf8.encode('${jsonEncode({
+            'end': true,
+            'counts': counts,
+            'algorithm': 'fnv1a32',
+            'checksum': checksum.toRadixString(16).padLeft(8, '0')
+          })}\n'));
       await AppLogger.instance
           .record('backup', 'export_prepared', {'rows': counts});
     } finally {
-      await sink.close();
+      await payload.close();
+      await writing;
+    }
+  }
+
+  static Future<bool> _isGzipFile(File file) async {
+    RandomAccessFile? raf;
+    try {
+      raf = await file.open();
+      if (await raf.length() < 2) return false;
+      final bytes = await raf.read(2);
+      return bytes.length == 2 && bytes[0] == 0x1f && bytes[1] == 0x8b;
+    } catch (_) {
+      return false;
+    } finally {
+      await raf?.close();
+    }
+  }
+
+  static Stream<List<int>> _rawBackupBytes(File file) async* {
+    if (await _isGzipFile(file)) {
+      yield* file.openRead().transform(gzip.decoder);
+    } else {
+      yield* file.openRead();
+    }
+  }
+
+  static ({int latest, int history})? _parseEndRecord(String? last) {
+    if (last == null) return null;
+    try {
+      final record = jsonDecode(last);
+      if (record is! Map || record['end'] != true) return null;
+      final counts = record['counts'];
+      if (counts is! Map) return null;
+      final latest = counts['latest'], history = counts['history'];
+      if (latest is! int || history is! int) return null;
+      return (latest: latest, history: history);
+    } catch (_) {
+      return null;
     }
   }
 
   /// The row counts an exported file declares in its own end record — the last
   /// non-empty line — read from a bounded tail window so a huge backup costs
-  /// one seek instead of a full parse. Returns null for anything that is not a
+  /// one seek instead of a full parse. Compressed (`.gz`) files are decoded
+  /// once and keep only the last line. Returns null for anything that is not a
   /// readable end record; it never guesses a number.
   static Future<({int latest, int history})?> _tailCounts(File file) async {
     try {
+      if (await _isGzipFile(file)) {
+        String? last;
+        await for (final line in _boundedLines(file)) {
+          last = line;
+        }
+        return _parseEndRecord(last?.trim());
+      }
       final len = await file.length();
       if (len == 0) return null;
       // One record never exceeds 2 MB and the end record is a single line, so
@@ -150,14 +204,7 @@ class MarketBackup {
           final trimmed = line.trim();
           if (trimmed.isNotEmpty) last = trimmed;
         }
-        if (last == null) return null;
-        final record = jsonDecode(last);
-        if (record is! Map || record['end'] != true) return null;
-        final counts = record['counts'];
-        if (counts is! Map) return null;
-        final latest = counts['latest'], history = counts['history'];
-        if (latest is! int || history is! int) return null;
-        return (latest: latest, history: history);
+        return _parseEndRecord(last);
       } finally {
         await raf.close();
       }
@@ -650,7 +697,7 @@ void _validateRecord(Map<String, dynamic> record) {
 // decoding, including corrupt files without newlines, to protect device memory.
 Stream<String> _boundedLines(File file) async* {
   var builder = BytesBuilder(copy: false);
-  await for (final raw in file.openRead()) {
+  await for (final raw in MarketBackup._rawBackupBytes(file)) {
     final chunk = raw is Uint8List ? raw : Uint8List.fromList(raw);
     var start = 0;
     for (var i = 0; i < chunk.length; i++) {

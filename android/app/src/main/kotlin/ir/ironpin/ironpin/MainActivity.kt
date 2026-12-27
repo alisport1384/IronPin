@@ -45,14 +45,15 @@ class MainActivity: FlutterActivity() {
                         if (exporting) {
                             val root=File(filesDir,"IronPin/backups").canonicalFile
                             val file=File(call.argument<String>("path") ?: "").canonicalFile
-                            if (file.parentFile != root || file.extension != "jsonl" || !file.isFile || file.length()>maxBackupBytes) throw SecurityException("Invalid backup path")
+                            if (file.parentFile != root || file.extension !in setOf("jsonl", "gz") || !file.isFile || file.length()>maxBackupBytes) throw SecurityException("Invalid backup path")
                             backupPath=file.path
                         }
                         pending=result
                         val intent=Intent(if (exporting) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
-                            type=if (exporting) "application/x-ndjson" else "*/*"
-                            if (exporting) putExtra(Intent.EXTRA_TITLE,call.argument<String>("name") ?: "IronPin.ironpin.jsonl")
+                            val exportTitle=call.argument<String>("name") ?: "IronPin.ironpin.jsonl.gz"
+                            type=if (exporting) (if (exportTitle.endsWith(".gz")) "application/gzip" else "application/x-ndjson") else "*/*"
+                            if (exporting) putExtra(Intent.EXTRA_TITLE,exportTitle)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                         }
                         startActivityForResult(intent,if (exporting) requestBackupExport else requestBackupImport)
@@ -87,7 +88,7 @@ class MainActivity: FlutterActivity() {
                     if (requestCode == requestBackupExport) {
                         val file=File(path ?: throw SecurityException("Missing backup path")).canonicalFile
                         val root=File(filesDir,"IronPin/backups").canonicalFile
-                        if (file.parentFile != root || file.extension != "jsonl" || file.length()>maxBackupBytes) throw SecurityException("Invalid backup path")
+                        if (file.parentFile != root || file.extension !in setOf("jsonl", "gz") || file.length()>maxBackupBytes) throw SecurityException("Invalid backup path")
                         contentResolver.openOutputStream(uri,"wt")?.use { out -> file.inputStream().use { input ->
                             val buffer=ByteArray(65536); var total=0L
                             while (true) { val n=input.read(buffer); if (n<0) break; total+=n; if (total>maxBackupBytes) throw IllegalStateException("Backup too large"); out.write(buffer,0,n) }
