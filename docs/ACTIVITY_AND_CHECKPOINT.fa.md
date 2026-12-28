@@ -256,3 +256,28 @@
 **پوش:** طبق دستور کاربر، 2026-12-27 ساعت ~۱۸:۰۰ به وقت محلی، `6c76271` به `main` پوش شد (P0/P1 موتور + محور `platform_scope` + مستندات/گزارش‌ها). `.github/workflows/android.yml` از قبل روی push به `main` هر دو معماری را در دو job جدا می‌سازد (armeabi-v7a با `--target-platform android-arm` و arm64-v8a با `--target-platform android-arm64`) و job «Sign and verify both APKs» هر دو را با یک کلید امضا و اثرانگشت SHA-256 را یکسان کنترل می‌کند — «مثل قبل» دست‌نخورده. تغییرات این جلسه (بکاپ فشرده + آزمون‌ها + این مدخل) در کامیت دوم همین روز پوش شد.
 
 **اصلاح پس از اجرای CI (۲۰۲۶-۱۲-۲۷ ۲۰:۵۱ UTC):** job «Flutter analysis and tests» در اجرای `52169644592` برای `9d49e55` با دو warning «unused import» در `test/backup_gzip_test.dart` (money.dart و price_range.dart) با exit code 1 متوقف شد؛ هر دو معماری APK با موفقیت ساخته شدند ولی job امضا/بسته‌بندی skip شد. یادآوریِ روش‌شناسانه: `flutter analyze` باید **پس از آخرین ویرایش** اجرا شود. ایمپورت‌ها حذف شدند؛ `flutter analyze` روی کل مخزن: No issues found؛ `flutter test` همان فایل: سبز. اصلاح در کامیت بعدی پوش شد.
+
+## 2026-12-28 — توکن کلودفلر کاربر + بررسی فقط-خواندنی (بدون هیچ تغییری روی سرور)
+
+**درخواست کاربر (متن دقیق):** «دقت کن چیو انجام میدی مشکلی واسه سرور پیش نیاد» + فایل پیوست `api(ali.ra).txt`.
+
+**محتوای فایل (فقط اثرانگشت؛ مقادیر هرگز چاپ/ذخیره نشدند):**
+- `cfat_…` (۵۳ کاراکتر) — توکن کلودفلر با دامنهٔ **حساب**؛ اعتبار `GET /accounts/{id}` با آن موفق (HTTP 200؛ نام/نوع حساب خوانده شد). `GET /user/tokens/verify` برایش 401 می‌دهد (رفتار طبیعی توکن حساب‌محور).
+- `cfut_…` (۵۳ کاراکتر) — توکن کلودفلر با دامنهٔ **کاربر**؛ `GET /user/tokens/verify` → success: true (status خوانده شد).
+- خط ۷ (۳۲ هگز) — Account ID همان حسابی که Worker `qwen-scanner` و دیتابیس `qwen_scanner` را دارد (۲۵ خطوط فایل؛ سه فقرهٔ کلیدی شناسایی شدند).
+
+**بررسی‌های فقط-خواندنی انجام‌شده (۲۰۲۶-۱۲-۲۸، بدون هیچ تغییری و بدون مصرف بودجهٔ Worker):**
+- `GET https://qwen-scanner.qwen-rag.workers.dev/api/health` → HTTP 200؛ `{ok:true, mode:'searcher2-only', version:'2.1.1', engines: 2 preferred + 6 fallback + 4 directories}` — یعنی سرور امروز سالم است.
+- `GET /api/status` → HTTP 200؛ `{ok:true, counts: total_rows=1842, ok_total=1306, ok_readable=1120, ok_sites=508, ok_social=500, ok_domestic=298, ok_custom_sources=291, pending_verify=0, pending_tasks=4, custom_products=5, …}`.
+- فهرست Worker های حساب (فقط نام): `qwen-scanner`، `ironpin-qwen-scanner`، `live-search-c9bca072db`، `edgesearch-test-23568913`.
+- فهرست دیتابیس‌های D1 (فقط نام): `qwen_scanner`، **`iot_db` (محوریت ندارد — هرگز لمس نمی‌شود)**.
+
+**چک‌لیست ایمنی که از این لحظه اجرا می‌کنم (روی سرور):**
+1. هیچ endpoint تغییر-دهنده‌ای (`/api/reset`، `/api/sources/purge`، `/api/places/backfill`، `/api/config`، `POST /api/products`، `POST /api/scan/trigger») بدون فرمان صریح کاربر اجرا نمی‌شود.
+2. فقط و فقط `qwen-scanner` (Worker) و `qwen_scanner` (D1) در دامنهٔ کار بخش ۳ هستند؛ `iot_db` و سه Worker دیگر ممنوع‌اللمس.
+3. هر تغییر کد سرور ابتدا محلی (`wrangler dev --local` + `npm test`) اثبات می‌شود؛ deploy فقط با فرمان صریح کاربر.
+4. پیش از هر migration/DDL، نقطه بازگشتی Time Travel ثبت می‌شود (۷ روز روی پلن رایگان) و نتیجهٔ `npm test` ثبت می‌شود.
+5. توکن‌ها فقط در هدر/متغیر محیطی مصرف می‌شوند؛ در هیچ فایل، گزارش یا کامیتی قرار نمی‌گیرند.
+6. بخش ۳ هنوز شروع نشده؛ دامنهٔ آن با کاربر نهایی می‌شود (نگاه کنید به پاسخ این تاریخ).
+
+**تصمیم کاربر (۲۰۲۶-۱۲-۲۸، پس از بررسی توکن):** «فعلا فقط امیپورت و اکسپورت کافیه؛ بررسی که کردم اطلاع میدم» — یعنی: دامنهٔ فعلی همین بکاپ/بازیابی (اکنون `.ironpin.jsonl.gz`) است؛ بخش ۳ و هرگونه کار روی سرور تا اطلاع بعدی متوقف؛ بررسی را کاربر خودش انجام می‌دهد و نتیجه را اعلام می‌کند.
